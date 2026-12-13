@@ -7751,82 +7751,178 @@
       }).catch(err => console.log('Service Worker gagal:', err));
     }
 
-    async function tesAICommand() {
+  async function tesVoiceCommandSuperKompleks() {
     console.clear();
-    console.log("%c🚀 MEMULAI TES KECERDASAN GROQ AI", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    console.log("%c🚀 MEMULAI STRESS TEST VOICE COMMAND (NLP + WIZARD + SUMMARY)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
     
     const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
-    // Skenario pengujian
-    const testCases = [
-      { 
-        text: "tadi pagi aku habis keluar uang 50 ribu buat beli ayam sekilo", 
-        context: { daftarTersedia: ["Ayam", "Bumbu Ayam", "Beras"] }, 
-        role: "satpam" 
-      },
-      { 
-        text: "jual ayam geprek 3 porsi", 
-        context: { daftarMenu: ["Ayam Geprek", "Es Teh", "Nasi Goreng"] }, 
-        role: "satpam" 
-      },
-      { 
-        text: "beli gas lpg 50 persen", 
-        context: { daftarTersedia: ["Gas LPG", "Minyak Goreng"] }, 
-        role: "satpam" 
-      },
-      { 
-        text: "basi ayam 2 porsi", 
-        context: { daftarBahan: ["Ayam", "Beras"] }, 
-        role: "satpam" 
-      },
-      { 
-        text: "beli ayam", 
-        context: { daftarTersedia: ["Ayam"] }, 
-        role: "satpam" 
-      },
-      { 
-        text: "salah harga, harusnya 60 ribu", 
-        context: { chatLog: [{ role: 'user', text: 'beli ayam 50rb' }] }, 
-        role: "polisi" 
-      }
-    ];
+    // ==========================================
+    // 1. BACKUP DATA & MATIKAN EFEK UI
+    // ==========================================
+    const backupState = JSON.parse(JSON.stringify(state));
+    const backupStorage = localStorage.getItem(STORAGE_KEY);
+    const backupSyncConfig = JSON.parse(JSON.stringify(syncConfig));
+    
+    // Matikan sinkronisasi agar tidak mengganggu tes
+    syncConfig.webAppUrl = '';
+    
+    // Matikan efek suara dan mic agar tes berjalan cepat
+    const originalTambahChat = tambahChat;
+    const originalSistemBicara = sistemBicara;
+    const originalMulaiMendengar = mulaiMendengarWizard;
+    const originalBukaModalSheet = bukaModalSheet;
+    const originalTutupModalSheet = tutupModalSheet;
 
-    for (let i = 0; i < testCases.length; i++) {
-      const tc = testCases[i];
-      console.log(`\n%c[SKENARIO ${i+1}] (Role: ${tc.role.toUpperCase()})`, "color: #d97706; font-weight: bold;");
-      console.log(`👤 Input   : "${tc.text}"`);
-      
-      try {
-        console.log("⏳ Menunggu respon dari Groq AI...");
-        
-        // Memanggil fungsi fetchGroq yang ada di aplikasi Anda
-        const res = await fetchGroq(tc.text, tc.context, tc.role);
-        
-        if (res && res.success) {
-          console.log(`%c✅ AI BERHASIL MERESPON!`, "color: #10b981; font-weight: bold;");
-          console.log(`🤖 Balasan :`, res.data.reply ? `"${res.data.reply}"` : "(Tidak ada balasan)");
-          
-          if (res.data.data) {
-              console.log(`🧠 Intent  :`, res.data.data.intent || "-");
-              console.log(`📦 Data    :`, {
-                  Nama: res.data.data.nama,
-                  Qty: res.data.data.qty,
-                  Harga: res.data.data.harga,
-                  Unit: res.data.data.unit
-              });
-          }
-        } else {
-          console.error(`❌ AI GAGAL:`, res ? res.message : "Unknown error");
-        }
-      } catch (err) {
-        console.error(`💥 Error Sistem:`, err);
-      }
-      
-      // Jeda 1.5 detik agar console tidak terlalu cepat dan mudah dibaca
-      await delay(1500); 
+    sistemBicara = (teks, cb) => { if (cb) cb(); };
+    mulaiMendengarWizard = () => {};
+    tambahChat = (role, text) => { console.log(`   [${role.toUpperCase()}] ${text}`); };
+    
+    // Mocking Modal agar tidak merusak UI asli
+    let openedModalId = "";
+    bukaModalSheet = (id) => { openedModalId = id; console.log(`   [UI] Membuka Modal: ${id}`); };
+    tutupModalSheet = (id) => { console.log(`   [UI] Menutup Modal: ${id}`); };
+
+    // Siapkan Data Dummy (Jika database kosong)
+    state = getStateKosong();
+    state.masterTMP = [
+      { id: 'TMP-1', nama: 'Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' },
+      { id: 'TMP-2', nama: 'Bumbu Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bumbu & Pelengkap' },
+      { id: 'TMP-3', nama: 'Gas LPG', mode: 'persen', defaultVal: 100, kategori: 'Minyak, Gas & Energi' }
+    ];
+    state.menuList = [{ id: 'MN-1', nama: 'Nasi Goreng', harga: 15000, resep: [] }];
+    state.bahanStok = [];
+
+    let lolos = 0, gagal = 0;
+    function cek(nama, kondisi) {
+      if (kondisi) { console.log(`%c✅ [LULUS] ${nama}`, "color: #10b981"); lolos++; }
+      else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
     }
 
-    console.log("\n%c🏁 TES SELESAI! Periksa apakah AI memahami bahasa natural dan konteksnya.", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    // ==========================================
+    // FASE 1: NLP PARSING DASAR & KOREKSI
+    // ==========================================
+    console.log("\n📌 FASE 1: NLP Parsing & Koreksi Harga");
+    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+    
+    // 1a. Parsing harga natural
+    await prosesVoiceInput("beli ayam 1 kg 40rb");
+    cek("Parsing Harga & Qty Benar", voiceWizard.data.qtyVoice === 1 && voiceWizard.data.hargaVoice === 40000 && voiceWizard.data.selected?.nama === 'Ayam');
+    
+    // 1b. Koreksi salah harga
+    voiceWizard.step = 'KONFIRMASI';
+    await prosesVoiceInput("tidak");
+    await prosesVoiceInput("salah harga");
+    await prosesVoiceInput("50000");
+    cek("Koreksi Harga Berhasil", voiceWizard.data.hargaVoice === 50000);
+    
+    // 1c. Konfirmasi Akhir & Masuk Summary
+    await prosesVoiceInput("ya");
+    cek("Data Masuk ke Summary List", voiceWizard.data.list.length === 1 && voiceWizard.data.list[0].hargaVoice === 50000);
+    
+    // ==========================================
+    // FASE 2: MULTI-ITEM & AUTO FILL SIMPAN
+    // ==========================================
+    console.log("\n📌 FASE 2: Multi-Item & Simpan Otomatis (Auto Fill)");
+    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+    voiceQueue = [];
+    
+    // 2a. Multi-item tanpa harga lengkap
+    await prosesVoiceInput("beli bumbu ayam 2 bungkus dan gas lpg 50 persen");
+    // Karena multi-item, sistem akan memproses queue satu per satu
+    await prosesVoiceInput("ya"); // Konfirmasi item 1
+    await prosesVoiceInput("ya"); // Konfirmasi item 2
+    
+    cek("Multi-item masuk Summary", voiceWizard.data.list.length === 2);
+    
+    // 2b. Simpan nomor 1 & 2
+    const listBefore = voiceWizard.data.list.length;
+    await prosesVoiceInput("simpan semua"); 
+    
+    // Cek apakah data masuk ke database (bahanStok) dengan benar
+    const stokBumbu = state.bahanStok.find(b => b.nama === 'Bumbu Ayam');
+    const stokGas = state.bahanStok.find(b => b.nama === 'Gas LPG');
+    cek("Auto-Fill menyimpan Bumbu Ayam (Harga 0)", stokBumbu && stokBumbu.totalModal === 0);
+    cek("Auto-Fill menyimpan Gas LPG (Mode Persen)", stokGas && stokGas.mode === 'persen' && stokGas.sisaPorsi === 0);
+    cek("Summary List Kosong Setelah Simpan Semua", voiceWizard.data.list.length === 0);
+
+    // ==========================================
+    // FASE 3: BUKA MODAL MANUAL
+    // ==========================================
+    console.log("\n📌 FASE 3: Buka Modal Manual dari Voice");
+    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+    voiceQueue = [];
+    
+    await prosesVoiceInput("beli beras 5kg 60rb");
+    await prosesVoiceInput("ya");
+    
+    await prosesVoiceInput("buka modal");
+    cek("Antrean Manual Modal Terisi", window._manualModalQueue && window._manualModalQueue.length === 1);
+    cek("Modal Belanja Terbuka", openedModalId === 'modalBelanja');
+    
+    // ==========================================
+    // FASE 4: EDIT & HAPUS DATA HASIL VOICE
+    // ==========================================
+    console.log("\n📌 FASE 4: Uji Edit & Hapus Data (Pasca Simpan Voice)");
+    
+    // Pastikan data punya ID dan bisa diedit
+    const dataAyam = state.bahanStok.find(b => b.nama === 'Ayam');
+    if (dataAyam) {
+      // Simulasi buka form edit
+      document.getElementById('editStokId').value = dataAyam.id;
+      document.getElementById('editStokNama').value = "Ayam Super";
+      document.getElementById('editStokModal').value = "50000";
+      document.getElementById('editStokPorsi').value = "10";
+      simpanEditStok({ preventDefault: () => {} });
+      
+      cek("Edit Stok Voice Berhasil", state.bahanStok.find(b => b.nama === 'Ayam Super') !== undefined);
+      
+      // Simulasi hapus
+      const idHapus = dataAyam.id;
+      hapusStokBahan(idHapus);
+      document.getElementById('confirmYesBtn').click(); // Eksekusi hapus
+      
+      cek("Hapus Stok Voice Berhasil", !state.bahanStok.some(b => b.id === idHapus));
+    } else {
+      cek("Data Ayam Ditemukan untuk diuji", false);
+    }
+
+    // ==========================================
+    // FASE 5: GROQ AI FALLBACK (Jika Ada Koneksi)
+    // ==========================================
+    console.log("\n📌 FASE 5: Groq AI Fallback (Opsional)");
+    if (backupSyncConfig.webAppUrl) {
+       syncConfig = backupSyncConfig; // Nyalakan sync sebentar
+       console.log("⏳ Mengirim perintah berantakan ke Groq AI...");
+       const hasilAI = await fetchGroq("tadi pagi aku habis keluar uang 50 ribu buat beli ayam sekilo", { daftarTersedia: ["Ayam"] }, 'satpam');
+       if (hasilAI.success) {
+          console.log(`🤖 Balasan AI: ${hasilAI.data.reply}`);
+          cek("Groq AI Berhasil Merespon", true);
+       } else {
+          console.error("❌ Groq AI Gagal (Cek koneksi/deploy):", hasilAI.message);
+       }
+    } else {
+       console.log("⏭️ Melewati tes Groq (Koneksi mati).");
+    }
+
+    // ==========================================
+    // KEMBALIKAN DATA ASLI
+    // ==========================================
+    state = backupState;
+    syncConfig = backupSyncConfig;
+    tambahChat = originalTambahChat;
+    sistemBicara = originalSistemBicara;
+    mulaiMendengarWizard = originalMulaiMendengar;
+    bukaModalSheet = originalBukaModalSheet;
+    tutupModalSheet = originalTutupModalSheet;
+    if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage);
+
+    console.log("\n========================================");
+    if (gagal === 0) {
+      console.log(`%c🎉 TES SELESAI: SEMUA ${lolos} PENGUJIAN LULUS! Sistem 100% Siap.`, "color: #10b981; font-weight: bold; font-size: 14px;");
+    } else {
+      console.warn(`⚠️ TES SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada logika yang perlu diperbaiki.`);
+    }
   }
 
     </script>
