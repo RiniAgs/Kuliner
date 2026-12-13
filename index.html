@@ -7545,87 +7545,107 @@
         }
       }
 
-      // =========================================================
-      // INIT
-      // =========================================================
-      window.onload = function() {
-              window.KAMUS = { kata_sampah: [], satuan: [], intents: {} };
-        fetch('./kamus.json')
-          .then(res => res.json())
-          .then(data => { window.KAMUS = data; console.log("✅ Kamus NLP berhasil dimuat!"); })
-          .catch(err => console.warn("⚠️ Gagal memuat kamus.json", err));
-        muatState();
-
-        // RESTORE localResetAt supaya auto-pull tetap mati setelah app ditutup-buka
-        try {
-          const savedReset = localStorage.getItem('REKAP_KULINER_LOCAL_RESET_AT');
-          if (savedReset) localResetAt = parseInt(savedReset, 10) || 0;
-        } catch (e) {}
-
-        muatKonfigurasiSync();
-        setupModeAplikasiPWA();
-        
-        const today = getTodayYMD();
-        ['tanggalAcuan', 'tanggalAcuanBeranda', 'tglDariInput', 'tglSampaiInput', 'tglDariInputBeranda', 'tglSampaiInputBeranda', 'belTanggal', 'jualTanggalInput', 'keluarTanggalInput'].forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.value = today;
-        });
-
-        document.addEventListener('click', function(e) {
-          const drop = document.getElementById('saranTMPDropdown');
-          const inp = document.getElementById('belNamaBahan');
-          if (drop && inp && !drop.contains(e.target) && e.target !== inp) drop.classList.add('hidden');
-
-          // Tambahan: Sembunyikan saran TMP Rencana Beli jika klik di luar
-          const dropRencana = document.getElementById('saranTMPDropdownRencana');
-          const inpRencana = document.getElementById('rencanaNama');
-          if (dropRencana && inpRencana && !dropRencana.contains(e.target) && e.target !== inpRencana) dropRencana.classList.add('hidden');
-        });
-        // Trik Deteksi Keyboard dengan Visual Viewport (Paling Akurat di HP)
-        if (window.visualViewport) {
-          window.visualViewport.addEventListener('resize', function() {
-            // Hitung tinggi keyboard
-            const keyboardHeight = window.innerHeight - window.visualViewport.height;
-            const activeModal = document.querySelector('.modal-sheet:not(.hidden)');
-            
-            if (!activeModal) return;
-
-            // Daftar modal panjang yang harus melar ke atas layar
-            const modalPanjang = ['modalMenu', 'modalBelanja', 'modalBasi', 'modalJual', 'modalRencanaBelanja', 'modalBeliRencana', 'modalEditStok', 'modalQuickAdd'];
-
-            if (keyboardHeight > 100) { // Jika selisih layar > 100px, berarti keyboard terbuka
-              if (modalPanjang.includes(activeModal.id)) {
-                // Modal panjang: Naik ke atas layar
-                activeModal.classList.add('keyboard-open');
-                activeModal.style.paddingBottom = '0px'; // Reset
-              } else {
-                // Modal pendek (seperti Edit Porsi): Tetap di bawah, tapi didorong naik setinggi keyboard
-                activeModal.classList.remove('keyboard-open');
-                activeModal.style.alignItems = 'flex-end';
-                activeModal.style.paddingBottom = keyboardHeight + 'px'; 
-              }
-            } else {
-              // Jika keyboard tertutup, kembalikan posisi awal
-              activeModal.classList.remove('keyboard-open');
-              activeModal.style.alignItems = '';
-              activeModal.style.paddingBottom = '0px';
-            }
-          });
-        }
-        onUbahModeBelanja();
-        updateLabelPersenSisaAwal();
-        renderSemua();
-        updateStatusSyncUI();
-        sinkronAwal();
-        mulaiAutoSyncBerkala();
+    // =========================================================
+    // INIT
+    // =========================================================
+    window.onload = function() {
+      // 1. SIAPKAN DEFAULT KAMUS (Jika fetch & cache gagal)
+      window.KAMUS = { 
+        kata_sampah: ["tolong", "bantuin", "bata", "aku", "saya", "tadi", "pagi", "habis", "beli", "jual", "basi", "makan", "dan", "terus", "sama", "buat", "bikin", "baru", "ya", "dong", "nih"], 
+        satuan: ["kg", "kilo", "gram", "gr", "ons", "liter", "ltr", "ml", "porsi", "bungkus", "bks", "pack", "pcs", "biji", "ekor", "ikat", "karung", "tabung"], 
+        intents: {} 
       };
 
-      // Registrasi Service Worker untuk Mode Offline
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').then(() => {
-          console.log('Service Worker: Aktif (Siap Offline)');
-        }).catch(err => console.log('Service Worker gagal:', err));
+      // 2. LOAD DARI LOCALSTORAGE DULU (Agar instan & offline)
+      try {
+        const cachedKamus = localStorage.getItem('REKAP_KULUS_KAMUS');
+        if (cachedKamus) {
+          window.KAMUS = JSON.parse(cachedKamus);
+          console.log("✅ Kamus NLP dimuat dari Cache (LocalStorage).");
+        }
+      } catch (e) {}
+
+      // 3. FETCH TERBARU DARI GITHUB (Di background)
+      fetch('./kamus.json')
+        .then(res => res.json())
+        .then(data => { 
+          window.KAMUS = data; 
+          localStorage.setItem('REKAP_KULUS_KAMUS', JSON.stringify(data)); // Simpan ke cache
+          console.log("✅ Kamus NLP berhasil diupdate dari Server!"); 
+        })
+        .catch(err => console.warn("⚠️ Gagal memuat kamus terbaru, pakai cache/default.", err));
+
+      muatState();
+
+      // RESTORE localResetAt supaya auto-pull tetap mati setelah app ditutup-buka
+      try {
+        const savedReset = localStorage.getItem('REKAP_KULINER_LOCAL_RESET_AT');
+        if (savedReset) localResetAt = parseInt(savedReset, 10) || 0;
+      } catch (e) {}
+
+      muatKonfigurasiSync();
+      setupModeAplikasiPWA();
+      
+      const today = getTodayYMD();
+      ['tanggalAcuan', 'tanggalAcuanBeranda', 'tglDariInput', 'tglSampaiInput', 'tglDariInputBeranda', 'tglSampaiInputBeranda', 'belTanggal', 'jualTanggalInput', 'keluarTanggalInput'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = today;
+      });
+
+      document.addEventListener('click', function(e) {
+        const drop = document.getElementById('saranTMPDropdown');
+        const inp = document.getElementById('belNamaBahan');
+        if (drop && inp && !drop.contains(e.target) && e.target !== inp) drop.classList.add('hidden');
+
+        // Tambahan: Sembunyikan saran TMP Rencana Beli jika klik di luar
+        const dropRencana = document.getElementById('saranTMPDropdownRencana');
+        const inpRencana = document.getElementById('rencanaNama');
+        if (dropRencana && inpRencana && !dropRencana.contains(e.target) && e.target !== inpRencana) dropRencana.classList.add('hidden');
+      });
+      // Trik Deteksi Keyboard dengan Visual Viewport (Paling Akurat di HP)
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function() {
+          // Hitung tinggi keyboard
+          const keyboardHeight = window.innerHeight - window.visualViewport.height;
+          const activeModal = document.querySelector('.modal-sheet:not(.hidden)');
+          
+          if (!activeModal) return;
+
+          // Daftar modal panjang yang harus melar ke atas layar
+          const modalPanjang = ['modalMenu', 'modalBelanja', 'modalBasi', 'modalJual', 'modalRencanaBelanja', 'modalBeliRencana', 'modalEditStok', 'modalQuickAdd'];
+
+          if (keyboardHeight > 100) { // Jika selisih layar > 100px, berarti keyboard terbuka
+            if (modalPanjang.includes(activeModal.id)) {
+              // Modal panjang: Naik ke atas layar
+              activeModal.classList.add('keyboard-open');
+              activeModal.style.paddingBottom = '0px'; // Reset
+            } else {
+              // Modal pendek (seperti Edit Porsi): Tetap di bawah, tapi didorong naik setinggi keyboard
+              activeModal.classList.remove('keyboard-open');
+              activeModal.style.alignItems = 'flex-end';
+              activeModal.style.paddingBottom = keyboardHeight + 'px'; 
+            }
+          } else {
+            // Jika keyboard tertutup, kembalikan posisi awal
+            activeModal.classList.remove('keyboard-open');
+            activeModal.style.alignItems = '';
+            activeModal.style.paddingBottom = '0px';
+          }
+        });
       }
+      onUbahModeBelanja();
+      updateLabelPersenSisaAwal();
+      renderSemua();
+      updateStatusSyncUI();
+      sinkronAwal();
+      mulaiAutoSyncBerkala();
+    };
+
+    // Registrasi Service Worker untuk Mode Offline
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').then(() => {
+        console.log('Service Worker: Aktif (Siap Offline)');
+      }).catch(err => console.log('Service Worker gagal:', err));
     }
 
     async function tesAICommand() {
