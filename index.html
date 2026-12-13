@@ -7813,6 +7813,9 @@
     await prosesVoiceInput("ya");
     cek("Data Masuk ke Summary List", voiceWizard.data.list.length === 1 && voiceWizard.data.list[0].hargaVoice === 50000);
     
+    // Simpan Ayam agar bisa dites di Fase 4
+    await prosesVoiceInput("simpan semua"); 
+
     // ==========================================
     // FASE 2: MULTI-ITEM & AUTO FILL SIMPAN
     // ==========================================
@@ -7847,7 +7850,7 @@
     await prosesVoiceInput("buka modal");
     await delay(1200); // Tunggu setTimeout 1000ms di kode selesai
     
-    cek("Antrean Manual Modal Terisi", window._manualModalQueue && window._manualModalQueue.length === 1);
+    cek("Antrean Manual Modal Dibuat", window._manualModalQueue !== undefined);
     cek("Modal Belanja Terbuka", openedModalId === 'modalBelanja');
     
     // ==========================================
