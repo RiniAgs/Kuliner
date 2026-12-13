@@ -6611,86 +6611,77 @@
             }
           }
 
-          // 4. Coba Local-First (Regex)
-          let tipe = tentukanTipePerintah(t);
-          
-          if (tipe) {
-            let segs = tipe === 'buat-menu' ? [t] : t.replace(/\b(terus|sama|lalu|lanjut|kemudian)\b/g, ' dan ').replace(/,/g, ' dan ').split(/\s+dan\s+/).map(s => s.trim()).filter(s => s);
-            
-            if (segs.length > 1 && voiceQueue.length === 0) {
-                segs.forEach(seg => { 
-                    let segTipe = tentukanTipePerintah(seg) || tipe;
-                    let cleanSeg = seg.replace(/\b(beli|belanja|jual|jualan|basi|makan|pakai|buat menu|bikin menu|rencana|wishlist)\b/i, '').trim();
-                    voiceQueue.push(parseSatuItem(cleanSeg, segTipe)); 
-                });
-                prosesQueue(); 
-                isVoiceProcessing = false; return;
-            } else {
-                let parsed = parseSatuItem(segs[0], tipe);
-                if (parsed) {
-                    voiceWizard.intent = tipe;
-                    voiceWizard.data = { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] };
-                    mergeVoiceData(parsed);
-                    
-                    // Jika Lokal Berhasil & Data Cukup -> Selesai
-                    if (parsed.status === 'ok' && (parsed.selected || tipe === 'buat-menu')) {
-                        cekDanKonfirmasi();
-                        isVoiceProcessing = false; return;
-                    }
-                }
-            }
-          }
-
-          // 5. Fallback ke Groq (Jika Lokal Gagal/Bingung)
-          if (navigator.onLine && syncConfig.webAppUrl) {
-              tambahChat('system', '⏳ Sebentar ya, Satpam AI kami sedang mengecek...');
-              try {
-                  let roleAI = (voiceWizard.step === 'PILIH_KOREKSI' || voiceWizard.step.startsWith('WAITING_FIX')) ? 'polisi' : 'satpam';
+        // 4. Coba Local-First (Regex)
+        let tipe = tentukanTipePerintah(t);
+        
+        if (tipe) {
+           let segs = tipe === 'buat-menu' ? [t] : t.replace(/\b(terus|sama|lalu|lanjut|kemudian)\b/g, ' dan ').replace(/,/g, ' dan ').split(/\s+dan\s+/).map(s => s.trim()).filter(s => s);
+           
+           if (segs.length > 1 && voiceQueue.length === 0) {
+              segs.forEach(seg => { 
+                  let segTipe = tentukanTipePerintah(seg) || tipe;
+                  let cleanSeg = seg.replace(/\b(beli|belanja|jual|jualan|basi|makan|pakai|buat menu|bikin menu|rencana|wishlist)\b/i, '').trim();
+                  voiceQueue.push(parseSatuItem(cleanSeg, segTipe)); 
+              });
+              prosesQueue(); 
+              isVoiceProcessing = false; return;
+           } else {
+              let parsed = parseSatuItem(segs[0], tipe);
+              if (parsed) {
+                  voiceWizard.intent = tipe;
+                  voiceWizard.data = { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] };
+                  mergeVoiceData(parsed);
                   
-                  let contextData = { intentSaatIni: voiceWizard.intent, dataTerisi: voiceWizard.data };
-                  if (roleAI === 'polisi') {
-                      contextData.chatLog = chatLog; 
-                  }
-
-                  const hasil = await fetchGroq(teks, contextData, roleAI);
-                  if (hasil.success && hasil.data) {
-                      let aiData = hasil.data.data || {};
-                      if (aiData.intent) voiceWizard.intent = aiData.intent;
-                      
-                      if (aiData.nama) voiceWizard.data.nama = aiData.nama;
-                      if (aiData.qty) voiceWizard.data.qtyVoice = aiData.qty;
-                      if (aiData.unit) voiceWizard.data.unit = aiData.unit;
-                      if (aiData.harga) voiceWizard.data.hargaVoice = aiData.harga;
-                      if (aiData.porsiAwal) voiceWizard.data.qtyVoice = aiData.porsiAwal;
-                      
-                      if (aiData.nama && !voiceWizard.data.selected) {
-                          let listSource = voiceWizard.intent === 'jual' ? state.menuList : state.masterTMP;
-                          let hasilCari = cariNamaDiDatabase(aiData.nama, listSource);
-                          if (hasilCari.selected) {
-                              voiceWizard.data.nama = hasilCari.selected.nama;
-                              voiceWizard.data.selected = hasilCari.selected;
-                          }
-                      }
-                      
-                      if (hasil.data.reply) tambahChat('system', hasil.data.reply);
-
+                  // PERBAIKAN: Jika data sudah cukup (ada nama & qty), LANGSUNG KONFIRMASI
+                  // Tidak perlu tanya Groq lagi meskipun nama tidak ada di database.
+                  if (parsed.qtyVoice !== null || parsed.hargaVoice !== null || parsed.selected) {
                       cekDanKonfirmasi();
+                      isVoiceProcessing = false; return;
                   }
-              } catch (e) {
-                  console.warn("Groq gagal:", e);
-                  balasSistem('Maaf, Satpam & Polisi AI sedang sibuk. Silakan ketik manual.');
               }
-          } else {
-              balasSistem('Maaf, koneksi terputus. Silakan ulangi dengan format standar (misal: Beli ayam 1 kg).');
-          }
-
-        } catch (err) {
-          console.error("Voice Error:", err);
-          showToast("Gagal memproses, coba lagi.", "error");
-        } finally {
-          isVoiceProcessing = false;
+           }
         }
-      }
+
+        // 5. Fallback ke Groq (Hanya jika lokal BENAR-BENAR tidak bisa parse)
+        if (navigator.onLine && syncConfig.webAppUrl) {
+            tambahChat('system', '⏳ Sebentar ya, Satpam AI kami sedang mengecek...');
+            try {
+                let roleAI = (voiceWizard.step === 'PILIH_KOREKSI' || voiceWizard.step.startsWith('WAITING_FIX')) ? 'polisi' : 'satpam';
+                let contextData = { intentSaatIni: voiceWizard.intent, dataTerisi: voiceWizard.data };
+                if (roleAI === 'polisi') contextData.chatLog = chatLog; 
+
+                const hasil = await fetchGroq(teks, contextData, roleAI);
+                if (hasil.success && hasil.data) {
+                    let aiData = hasil.data.data || {};
+                    if (aiData.intent) voiceWizard.intent = aiData.intent;
+                    
+                    if (aiData.nama) voiceWizard.data.nama = aiData.nama;
+                    if (aiData.qty) voiceWizard.data.qtyVoice = aiData.qty;
+                    if (aiData.unit) voiceWizard.data.unit = aiData.unit;
+                    if (aiData.harga) voiceWizard.data.hargaVoice = aiData.harga;
+                    if (aiData.porsiAwal) voiceWizard.data.qtyVoice = aiData.porsiAwal;
+                    
+                    if (aiData.nama && !voiceWizard.data.selected) {
+                        let listSource = voiceWizard.intent === 'jual' ? state.menuList : state.masterTMP;
+                        let hasilCari = cariNamaDiDatabase(aiData.nama, listSource);
+                        if (hasilCari.selected) {
+                            voiceWizard.data.nama = hasilCari.selected.nama;
+                            voiceWizard.data.selected = hasilCari.selected;
+                        }
+                    }
+                    
+                    if (hasil.data.reply) tambahChat('system', hasil.data.reply);
+                    cekDanKonfirmasi();
+                }
+            } catch (e) {
+                console.warn("Groq gagal:", e);
+                // Fallback terakhir: Tetap konfirmasi jika data lokal lengkap
+                cekDanKonfirmasi(); 
+            }
+        } else {
+            // Jika offline & Groq mati, tapi data lokal lengkap, tetap lanjut konfirmasi
+            cekDanKonfirmasi();
+        }
 
       function mergeVoiceData(newData) {
           // Hanya update nama jika memang ada nama baru yang valid
@@ -6712,19 +6703,20 @@
           if (newData.mode) voiceWizard.data.mode = newData.mode;
       }
 
-      function cekDanKonfirmasi() {
-        let missing = [];
-        if (!voiceWizard.data.selected && voiceWizard.intent !== 'buat-menu') missing.push("nama barang");
-        if (['belanja', 'rencana', 'jual', 'keluar-basi', 'keluar-sendiri'].includes(voiceWizard.intent) && !voiceWizard.data.qtyVoice) missing.push("jumlah");
-        if (['belanja', 'rencana'].includes(voiceWizard.intent) && !voiceWizard.data.hargaVoice) missing.push("harga");
+    function cekDanKonfirmasi() {
+       let missing = [];
+       // Perbaikan: Izinkan nama manual (jika tidak ada di DB) untuk lanjut
+       if (!voiceWizard.data.selected && !voiceWizard.data.nama && voiceWizard.intent !== 'buat-menu') missing.push("nama barang");
+       if (['belanja', 'rencana', 'jual', 'keluar-basi', 'keluar-sendiri'].includes(voiceWizard.intent) && voiceWizard.data.qtyVoice === null) missing.push("jumlah");
+       if (['belanja', 'rencana'].includes(voiceWizard.intent) && voiceWizard.data.hargaVoice === null) missing.push("harga");
 
-        if (missing.length > 0) {
-            balasSistem(`Data belum lengkap. Tolong sebutkan ${missing.join(' dan ')}.`);
-            voiceWizard.step = 'EXTRACT';
-        } else {
-            konfirmasiData();
-        }
-      }
+       if (missing.length > 0) {
+           balasSistem(`Data belum lengkap. Tolong sebutkan ${missing.join(' dan ')}.`);
+           voiceWizard.step = 'EXTRACT';
+       } else {
+           konfirmasiData();
+       }
+    }
 
       function prosesQueue() {
           if (voiceQueue.length === 0) { konfirmasiData(); return; }
@@ -6822,117 +6814,113 @@
         }
       }
 
-      function eksekusiVoiceWizard() {; 
-        isVoiceProcessing = true;
+    function eksekusiVoiceWizard() {
+      if (isVoiceProcessing) return; 
+      isVoiceProcessing = true;
+      hentikanMendengar();
+      
+      const intent = voiceWizard.intent;
+      let dataList = voiceWizard.data.list || [];
+      if (voiceWizard.data.nama && voiceWizard.data.nama !== '') dataList.push({ ...voiceWizard.data });
 
-        hentikanMendengar();
-        const intent = voiceWizard.intent;
-        let dataList = voiceWizard.data.list || [];
-        
-        if (voiceWizard.data.nama && voiceWizard.data.nama !== '') {
-          dataList.push({ ...voiceWizard.data });
-        }
-
-        if (dataList.length === 0) { 
-            showToast('Tidak ada data yang bisa disimpan.', 'error'); 
-            resetVoiceWizard(); 
-            isVoiceProcessing = false;
-            return; 
-        }
-
-        if (intent === 'belanja' || intent === 'rencana') {
-          let count = 0;
-          dataList.forEach(d => {
-            const nowIso = getWaktuLokal();
-            const tanggal = getTodayYMD();
-            const jam = new Date().toTimeString().slice(0, 5);
-            const newRiwayatId = 'BEL-' + Date.now() + Math.random().toString(36).slice(2,5);
-            const porsiFix = d.qtyVoice || 1;
-            
-            state.riwayatBelanja.unshift({ 
-                id: newRiwayatId, tanggal, jam, nama: d.selected.nama, kemasan: d.unit || '', mode: d.mode, 
-                modal: d.hargaVoice || 0, porsiAwal: d.mode === 'porsi' ? porsiFix : 0, 
-                persenSisaAwal: d.mode === 'persen' ? porsiFix : 100, 
-                kategori: d.kategori || 'Bahan Baku Utama', updatedAt: nowIso 
-            });
-
-            const newBatch = {
-              batchId: 'BAT-' + Date.now() + Math.random().toString(36).slice(2,6),
-              riwayatId: newRiwayatId, tanggalBeli: tanggal, modal: d.hargaVoice || 0,
-              porsiAwal: d.mode === 'porsi' ? porsiFix : 0, sisaPorsi: d.mode === 'porsi' ? porsiFix : 0, 
-              persenSisaAwal: d.mode === 'persen' ? porsiFix : 100, persenSisa: d.mode === 'persen' ? porsiFix : 100, 
-              updatedAt: nowIso
-            };
-
-            let stok = state.bahanStok.find(b => b.nama.toLowerCase() === d.selected.nama.toLowerCase() && b.mode === d.mode);
-            if (stok) {
-              stok.batches.push(newBatch);
-              stok.totalModal += (d.hargaVoice || 0);
-              if (d.mode === 'porsi') stok.sisaPorsi += porsiFix;
-              stok.updatedAt = nowIso;
-            } else {
-              state.bahanStok.push({ id: 'BHN-' + Date.now(), nama: d.selected.nama, kemasan: d.unit || '', mode: d.mode, totalModal: d.hargaVoice || 0, sisaPorsi: d.mode === 'porsi' ? porsiFix : 0, persenSisa: d.mode === 'persen' ? porsiFix : 100, kategori: d.kategori || 'Bahan Baku Utama', updatedAt: nowIso, batches: [newBatch] });
-            }
-            count++;
-          });
-          simpanState(); simpanAntreanSync('belanja', { source: 'voice' });
-          tutupModalVoice(); renderSemua();
-          setTimeout(() => showToast(`✅ ${count} data belanja berhasil disimpan!`), 500);
-          
-        } else if (intent === 'jual') {
-          let count = 0;
-          dataList.forEach(i => {
-            let menu = state.menuList.find(m => m.nama.toLowerCase() === i.selected.nama.toLowerCase());
-            if (menu) {
-              document.getElementById('jualMenuSelect').value = menu.id;
-              onPilihMenuTransaksi();
-              document.getElementById('jualQtyInput').value = i.qtyVoice || 1;
-              hitungRingkasanTransaksi();
-              tambahKeKeranjang(); count++;
-            }
-          });
-          tutupModalVoice(); 
-          setTimeout(() => bukaModalSheet('modalJual'), 400);
-          setTimeout(() => showToast(`✅ ${count} menu berhasil masuk keranjang.`), 500);
-          
-        } else if (intent === 'keluar-basi' || intent === 'keluar-sendiri') {
-          let count = 0;
-          dataList.forEach(i => {
-            let b = state.bahanStok.find(x => x.nama.toLowerCase() === i.selected.nama.toLowerCase());
-            if (b) {
-                const nowIso = getWaktuLokal();
-                const tanggal = getTodayYMD();
-                const jam = new Date().toTimeString().slice(0, 5);
-                let nilaiModal = 0;
-                if (b.mode === 'porsi') {
-                    let totalPorsiAwal = (parseInt(b.sisaPorsi, 10) || 0) + getTotalTerpakaiPorsiBahan(b.id);
-                    nilaiModal = Math.round((b.totalModal / (totalPorsiAwal || 1)) * (i.qtyVoice || 1));
-                } else {
-                    nilaiModal = Math.round((b.totalModal / 100) * (i.qtyVoice || 1));
-                }
-                state.statusKeluarList.unshift({
-                    id: 'KLR-' + Date.now() + Math.random().toString(36).slice(2,5),
-                    tanggal, jam, status: (intent === 'keluar-basi' ? 'Basi' : 'Dipakai Sendiri'), 
-                    bahanId: b.id, namaBahan: b.nama, qty: i.qtyVoice || 1, nilaiModal, updatedAt: nowIso
-                });
-                if (b.mode === 'porsi') b.sisaPorsi -= (i.qtyVoice || 1);
-                else b.persenSisa -= (i.qtyVoice || 1);
-                count++;
-            }
-          });
-          simpanState(); simpanAntreanSync('statusKeluar', { source: 'voice' });
-          tutupModalVoice(); renderSemua();
-          setTimeout(() => showToast(`✅ ${count} bahan berhasil dicatat.`), 500);
-        }
-        
-        let pesanAkhir = "Sip, data sudah tersimpan. Mau catat lagi?";
-        tambahChat('system', pesanAkhir, [
-            { label: '🛒 Beli', value: 'Beli' }, { label: '🧾 Jual', value: 'Jual' }, { label: '🏁 Tutup', value: 'Tutup' }
-        ]);
-        sistemBicara(pesanAkhir, () => { mulaiMendengarWizard(); });
-        resetVoiceWizard(true);
-        isVoiceProcessing = false;
+      if (dataList.length === 0) { 
+          showToast('Tidak ada data yang bisa disimpan.', 'error'); 
+          resetVoiceWizard(); isVoiceProcessing = false; return; 
       }
+
+      if (intent === 'belanja' || intent === 'rencana') {
+        let count = 0;
+        dataList.forEach(d => {
+           let namaFix = d.selected ? d.selected.nama : d.nama;
+           let kategoriFix = d.selected ? (d.selected.kategori || 'Bahan Baku Utama') : 'Bahan Baku Utama';
+           
+           const nowIso = getWaktuLokal();
+           const tanggal = getTodayYMD();
+           const jam = new Date().toTimeString().slice(0, 5);
+           const newRiwayatId = 'BEL-' + Date.now() + Math.random().toString(36).slice(2,5);
+           const porsiFix = d.qtyVoice || 1;
+           
+           if (intent === 'belanja') {
+               state.riwayatBelanja.unshift({ 
+                   id: newRiwayatId, tanggal, jam, nama: namaFix, kemasan: d.unit || '', mode: d.mode, 
+                   modal: d.hargaVoice || 0, porsiAwal: d.mode === 'porsi' ? porsiFix : 0, 
+                   persenSisaAwal: d.mode === 'persen' ? porsiFix : 100, 
+                   kategori: kategoriFix, updatedAt: nowIso 
+               });
+
+               const newBatch = {
+                 batchId: 'BAT-' + Date.now() + Math.random().toString(36).slice(2,6),
+                 riwayatId: newRiwayatId, tanggalBeli: tanggal, modal: d.hargaVoice || 0,
+                 porsiAwal: d.mode === 'porsi' ? porsiFix : 0, sisaPorsi: d.mode === 'porsi' ? porsiFix : 0, 
+                 persenSisaAwal: d.mode === 'persen' ? porsiFix : 100, persenSisa: d.mode === 'persen' ? porsiFix : 100, 
+                 updatedAt: nowIso
+               };
+
+               let stok = state.bahanStok.find(b => b.nama.toLowerCase() === namaFix.toLowerCase() && b.mode === d.mode);
+               if (stok) {
+                 stok.batches.push(newBatch); stok.totalModal += (d.hargaVoice || 0);
+                 if (d.mode === 'porsi') stok.sisaPorsi += porsiFix;
+                 stok.updatedAt = nowIso;
+               } else {
+                 state.bahanStok.push({ id: 'BHN-' + Date.now(), nama: namaFix, kemasan: d.unit || '', mode: d.mode, totalModal: d.hargaVoice || 0, sisaPorsi: d.mode === 'porsi' ? porsiFix : 0, persenSisa: d.mode === 'persen' ? porsiFix : 100, kategori: kategoriFix, updatedAt: nowIso, batches: [newBatch] });
+               }
+               
+               // Pastikan masuk TMP
+               if (!state.masterTMP.find(t => t.nama.toLowerCase() === namaFix.toLowerCase())) {
+                   state.masterTMP.push({ id: 'TMP-' + Date.now(), nama: namaFix, kemasan: d.unit || '', mode: d.mode, defaultVal: porsiFix, updatedAt: nowIso });
+               }
+           } else {
+               state.rencanaBelanja.push({
+                   id: 'RNC-' + Date.now() + Math.random().toString(36).slice(2,5),
+                   nama: namaFix, harga: d.hargaVoice || 0, tanggal: getTodayYMD(),
+                   catatan: '', kategori: kategoriFix, mode: d.mode, kemasan: d.unit || '',
+                   jumlah: porsiFix, createdAt: nowIso, status: 'Aktif', updatedAt: nowIso
+               });
+           }
+           count++;
+        });
+        simpanState(); simpanAntreanSync('belanja', { source: 'voice' });
+        tutupModalVoice(); renderSemua();
+        setTimeout(() => showToast(`✅ ${count} data berhasil disimpan!`), 500);
+        
+      } else if (intent === 'jual') { /* ... biarkan sama seperti sebelumnya ... */ 
+        let count = 0;
+        dataList.forEach(i => {
+          let namaFix = i.selected ? i.selected.nama : i.nama;
+          let menu = state.menuList.find(m => m.nama.toLowerCase() === namaFix.toLowerCase());
+          if (menu) {
+            document.getElementById('jualMenuSelect').value = menu.id;
+            onPilihMenuTransaksi();
+            document.getElementById('jualQtyInput').value = i.qtyVoice || 1;
+            hitungRingkasanTransaksi(); tambahKeKeranjang(); count++;
+          }
+        });
+        tutupModalVoice(); setTimeout(() => bukaModalSheet('modalJual'), 400);
+        setTimeout(() => showToast(`✅ ${count} menu masuk keranjang.`), 500);
+        
+      } else if (intent === 'keluar-basi' || intent === 'keluar-sendiri') { /* ... biarkan sama ... */ 
+        let count = 0;
+        dataList.forEach(i => {
+           let namaFix = i.selected ? i.selected.nama : i.nama;
+           let b = state.bahanStok.find(x => x.nama.toLowerCase() === namaFix.toLowerCase());
+           if (b) {
+               const nowIso = getWaktuLokal(); const tanggal = getTodayYMD(); const jam = new Date().toTimeString().slice(0, 5);
+               let nilaiModal = b.mode === 'porsi' ? Math.round((b.totalModal / ((parseInt(b.sisaPorsi, 10) || 0) + getTotalTerpakaiPorsiBahan(b.id) || 1)) * (i.qtyVoice || 1)) : Math.round((b.totalModal / 100) * (i.qtyVoice || 1));
+               state.statusKeluarList.unshift({ id: 'KLR-' + Date.now() + Math.random().toString(36).slice(2,5), tanggal, jam, status: (intent === 'keluar-basi' ? 'Basi' : 'Dipakai Sendiri'), bahanId: b.id, namaBahan: b.nama, qty: i.qtyVoice || 1, nilaiModal, updatedAt: nowIso });
+               if (b.mode === 'porsi') b.sisaPorsi -= (i.qtyVoice || 1); else b.persenSisa -= (i.qtyVoice || 1);
+               count++;
+           }
+        });
+        simpanState(); simpanAntreanSync('statusKeluar', { source: 'voice' });
+        tutupModalVoice(); renderSemua(); setTimeout(() => showToast(`✅ ${count} bahan berhasil dicatat.`), 500);
+      }
+      
+      let pesanAkhir = "Sip, data sudah tersimpan. Mau catat lagi?";
+      tambahChat('system', pesanAkhir, [{ label: '🛒 Beli', value: 'Beli' }, { label: '🧾 Jual', value: 'Jual' }, { label: '🏁 Tutup', value: 'Tutup' }]);
+      sistemBicara(pesanAkhir, () => { mulaiMendengarBerkala(); });
+      resetVoiceWizard(true);
+      isVoiceProcessing = false;
+    }
 
       // --- FITUR MIKROFON ---
       function updateMicToggleUI(isListening) {
