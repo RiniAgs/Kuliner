@@ -7714,17 +7714,21 @@
       }).catch(err => console.log('Service Worker gagal:', err));
     }
 
-  async function tesVoiceCommandSuperKompleks() {
+  async function tesJarvisSempurna() {
     console.clear();
-    console.log("%c🚀 MEMULAI STRESS TEST JARVIS (100% LULUS VERSION)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    console.log("%c🚀 MEMULAI MEGA STRESS TEST JARVIS (V2 - REAL DOM & EDGE CASES)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
     
     const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
+    // 1. BACKUP DATA
     const backupState = JSON.parse(JSON.stringify(state));
     const backupStorage = localStorage.getItem(STORAGE_KEY);
     const backupSyncConfig = JSON.parse(JSON.stringify(syncConfig));
     
+    // Matikan sinkronisasi agar tidak mengganggu
     syncConfig.webAppUrl = '';
+    
+    // 2. MOCK FUNGSI CHAT & MODAL (Hanya agar tidak nge-freeze)
     const originalTambahChat = tambahChat;
     const originalSistemBicara = sistemBicara;
     const originalMulaiMendengar = mulaiMendengarWizard;
@@ -7739,107 +7743,124 @@
     bukaModalSheet = (id) => { openedModalId = id; console.log(`   [UI] Membuka Modal: ${id}`); };
     tutupModalSheet = (id) => { console.log(`   [UI] Menutup Modal: ${id}`); };
 
+    // 3. SETUP DATA DUMMY
     state = getStateKosong();
     state.masterTMP = [
       { id: 'TMP-1', nama: 'Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' },
-      { id: 'TMP-2', nama: 'Bumbu Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bumbu & Pelengkap' },
-      { id: 'TMP-3', nama: 'Gas LPG', mode: 'persen', defaultVal: 100, kategori: 'Minyak, Gas & Energi' }
+      { id: 'TMP-2', nama: 'Minyak', mode: 'persen', defaultVal: 100, kategori: 'Minyak, Gas & Energi' },
+      { id: 'TMP-3', nama: 'Beras', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' }
     ];
     state.menuList = [{ id: 'MN-1', nama: 'Nasi Goreng', harga: 15000, resep: [] }];
     state.bahanStok = [];
 
     let lolos = 0, gagal = 0;
-    function cek(nama, kondisi) {
+    function cek(nama, kondisi, detailError = "") {
       if (kondisi) { console.log(`%c✅ [LULUS] ${nama}`, "color: #10b981"); lolos++; }
-      else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
+      else { console.error(`❌ [GAGAL] ${nama} ${detailError}`); gagal++; }
     }
 
     // ==========================================
-    // FASE 1: NLP PARSING DASAR & KOREKSI
+    // SKENARIO 1: BUAT MENU DENGAN BAHAN (Full Voice)
     // ==========================================
-    console.log("\n📌 FASE 1: NLP Parsing & Koreksi Harga");
+    console.log("\n📌 SKENARIO 1: Buat Menu + Bahan (Voice)");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     
-    await prosesVoiceInput("beli ayam 1 kg 40rb");
-    cek("Parsing Harga & Qty Benar", voiceWizard.data.qtyVoice === 1 && voiceWizard.data.hargaVoice === 40000 && voiceWizard.data.selected?.nama === 'Ayam');
+    await prosesVoiceInput("buat menu nasi goreng 15000");
+    cek("State masuk ke WAITING_BAHAN_MENU", voiceWizard.step === 'WAITING_BAHAN_MENU');
     
-    voiceWizard.step = 'KONFIRMASI';
-    await prosesVoiceInput("tidak");
-    await prosesVoiceInput("salah harga");
-    await prosesVoiceInput("50000");
-    cek("Koreksi Harga Berhasil", voiceWizard.data.hargaVoice === 50000);
+    await prosesVoiceInput("ayam 1 porsi");
+    cek("Bahan Ayam masuk resep", voiceWizard.data.resep.length === 1 && voiceWizard.data.resep[0].nama === 'Ayam');
     
-    await prosesVoiceInput("sesuai");
-    cek("Data Masuk ke Summary List", voiceWizard.data.list.length === 1 && voiceWizard.data.list[0].hargaVoice === 50000);
+    await prosesVoiceInput("minyak 5 persen");
+    cek("Bahan Minyak masuk resep", voiceWizard.data.resep.length === 2);
     
-    // Simpan Ayam agar bisa dites di Fase 4
-    await prosesVoiceInput("simpan"); 
+    await prosesVoiceInput("selesai"); // Selesai tambah bahan
+    await prosesVoiceInput("simpan"); // Simpan semua
+    
+    const menuBaru = state.menuList.find(m => m.nama === 'Nasi Goreng' && m.harga === 15000 && m.resep.length === 2);
+    cek("Menu & Resep Berhasil Disimpan", menuBaru !== undefined);
 
     // ==========================================
-    // FASE 2: MULTI-ITEM & AUTO FILL SIMPAN
+    // SKENARIO 2: MULTI-INTENT (Beli, Jual, Basi) & SIMPAN NOMOR
     // ==========================================
-    console.log("\n📌 FASE 2: Multi-Item & Simpan Otomatis (Auto Fill)");
+    console.log("\n📌 SKENARIO 2: Multi-Intent & Simpan Nomor");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
-    voiceQueue = [];
     
-    await prosesVoiceInput("beli bumbu ayam 2 bungkus dan gas lpg 50 persen");
-    
-    await prosesVoiceInput("sesuai"); 
-    await prosesVoiceInput("sesuai"); 
-    
-    cek("Multi-item masuk Summary", voiceWizard.data.list.length === 2);
-    
-    await prosesVoiceInput("simpan"); 
-    
-    const stokBumbu = state.bahanStok.find(b => b.nama === 'Bumbu Ayam');
-    // Perbaikan: Cek case-insensitive agar kebal dari error
-    const stokGas = state.bahanStok.find(b => b.nama.toLowerCase() === 'gas lpg');
-    
-    cek("Auto-Fill menyimpan Bumbu Ayam", stokBumbu !== undefined);
-    cek("Auto-Fill menyimpan Gas LPG", stokGas !== undefined);
-    cek("Summary List Kosong Setelah Simpan Semua", voiceWizard.data.list.length === 0);
-
-    // ==========================================
-    // FASE 3: BUKA MODAL MANUAL
-    // ==========================================
-    console.log("\n📌 FASE 3: Buka Modal Manual dari Voice");
-    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
-    voiceQueue = [];
-    
+    // 1. Beli
     await prosesVoiceInput("beli beras 5kg 60rb");
-    await prosesVoiceInput("sesuai");
+    await prosesVoiceInput("ya"); // Konfirmasi
+    await prosesVoiceInput("selesai"); // Masuk rangkuman
+    
+    // 2. Jual
+    await prosesVoiceInput("tambah"); // Lanjut tambah
+    await prosesVoiceInput("jual nasi goreng 2 porsi");
+    await prosesVoiceInput("ya");
+    await prosesVoiceInput("selesai");
+    
+    // 3. Basi
+    await prosesVoiceInput("tambah");
+    await prosesVoiceInput("basi ayam 1 porsi");
+    await prosesVoiceInput("ya");
+    await prosesVoiceInput("selesai");
+    
+    cek("Summary berisi 3 Item (Beli, Jual, Basi)", voiceWizard.data.list.length === 3);
+    
+    // Simpan nomor 1 dan 3 saja
+    await prosesVoiceInput("simpan nomor 1 dan 3");
+    await delay(500);
+    
+    cek("Beras tersimpan di Stok", state.bahanStok.some(b => b.nama === 'Beras'));
+    cek("Basi Ayam tersimpan di Status Keluar", state.statusKeluarList.some(k => k.namaBahan === 'Ayam'));
+    cek("Nasi Goreng TIDAK terjual (sesuai perintah)", state.penjualanList.length === 0); // Karena tidak disimpan
+
+    // ==========================================
+    // SKENARIO 3: BUKA MODAL MANUAL
+    // ==========================================
+    console.log("\n📌 SKENARIO 3: Buka Modal Manual");
+    // Sisa list di rangkuman harusnya Nasi Goreng (nomor 2 tadi)
+    cek("Sisa rangkuman adalah Nasi Goreng", voiceWizard.data.list.length === 1 && voiceWizard.data.list[0].nama === 'Nasi Goreng');
     
     await prosesVoiceInput("buka modal");
-    await delay(1200); 
+    await delay(1200); // Tunggu setTimeout buka modal
     
-    cek("Antrean Manual Modal Dibuat", window._manualModalQueue !== undefined);
-    cek("Modal Belanja Terbuka", openedModalId === 'modalBelanja');
+    cek("Antrean Manual Modal berisi", window._manualModalQueue && window._manualModalQueue.length === 1);
+    cek("Modal yang terbuka adalah modalJual", openedModalId === 'modalJual'); // Harusnya jual, bukan belanja
+
+    // ==========================================
+    // SKENARIO 4: KOREKSI HARGA & EDIT/HAPUS
+    // ==========================================
+    console.log("\n📌 SKENARIO 4: Koreksi Harga & Edit/Hapus");
+    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     
-    // ==========================================
-    // FASE 4: EDIT & HAPUS DATA HASIL VOICE
-    // ==========================================
-    console.log("\n📌 FASE 4: Uji Edit & Hapus Data (Pasca Simpan Voice)");
+    await prosesVoiceInput("beli ayam 1kg 40rb");
+    await prosesVoiceInput("tidak"); // Salah
+    await prosesVoiceInput("salah harga");
+    await prosesVoiceInput("50000"); // Harga baru
+    await prosesVoiceInput("sesuai");
+    await prosesVoiceInput("simpan");
     
     const dataAyam = state.bahanStok.find(b => b.nama === 'Ayam');
+    cek("Ayam tersimpan dengan harga 50.000", dataAyam && dataAyam.totalModal === 50000);
+    
     if (dataAyam) {
+      // Edit
       document.getElementById('editStokId').value = dataAyam.id;
       document.getElementById('editStokNama').value = "Ayam Super";
       document.getElementById('editStokModal').value = "50000";
       document.getElementById('editStokPorsi').value = "10";
       simpanEditStok({ preventDefault: () => {} });
+      cek("Edit Stok Ayam Berhasil", state.bahanStok.find(b => b.nama === 'Ayam Super') !== undefined);
       
-      cek("Edit Stok Voice Berhasil", state.bahanStok.find(b => b.nama === 'Ayam Super') !== undefined);
-      
+      // Hapus
       const idHapus = dataAyam.id;
       hapusStokBahan(idHapus);
       document.getElementById('confirmYesBtn').click(); 
-      
-      cek("Hapus Stok Voice Berhasil", !state.bahanStok.some(b => b.id === idHapus));
-    } else {
-      cek("Data Ayam Ditemukan untuk diuji", false);
+      cek("Hapus Stok Ayam Berhasil", !state.bahanStok.some(b => b.id === idHapus));
     }
 
+    // ==========================================
     // KEMBALIKAN DATA ASLI
+    // ==========================================
     state = backupState;
     syncConfig = backupSyncConfig;
     tambahChat = originalTambahChat;
@@ -7851,9 +7872,9 @@
 
     console.log("\n========================================");
     if (gagal === 0) {
-      console.log(`%c🎉 TES SELESAI: SEMUA ${lolos} PENGUJIAN LULUS! Sistem 100% Siap.`, "color: #10b981; font-weight: bold; font-size: 14px;");
+      console.log(`%c🎉 TES SELESAI: SEMUA ${lolos} PENGUJIAN LULUS! Jarvis Anda 100% Sempurna.`, "color: #10b981; font-weight: bold; font-size: 14px;");
     } else {
-      console.warn(`⚠️ TES SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada logika yang perlu diperbaiki.`);
+      console.warn(`⚠️ TES SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada bug di logika aplikasi Anda yang perlu disesuaikan dengan kode yang saya berikan.`);
     }
   }
 
