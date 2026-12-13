@@ -1161,7 +1161,7 @@
           <form id="formMenuOtomatis" onsubmit="simpanMenuOtomatis(event)" class="space-y-3.5 w-full">
             <div class="w-full">
               <label class="block text-xs font-bold text-slate-600 mb-1">Nama Menu</label>
-              <input type="text" id="menuNamaInput" placeholder="Nama menu jualan..." required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:border-blue-500 outline-none">
+              <input type="text" id="menuNamaInput" placeholder="Nama menu jualan..." required oninput="cekMenuDobel(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:border-blue-500 outline-none">
             </div>
             <div class="w-full">
               <label class="block text-xs font-bold text-slate-600 mb-1">Harga Jual Per Porsi (Rp)</label>
@@ -2514,7 +2514,9 @@
           <button type="button" onclick="pilihSaranTMP('${item.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2 transition">
             <div>
               <div class="text-xs font-bold text-slate-800">${esc(item.nama)} ${item.kemasan ? `<span class="text-slate-500 font-normal">(${esc(item.kemasan)})</span>` : ''}</div>
-              <div class="text-[10px] text-slate-400">Acuan: ${item.mode === 'persen' ? item.defaultVal + '% sisa awal' : item.defaultVal + ' porsi'}</div>
+              <div class="text-[10px] text-slate-400 font-semibold">
+                ${item.mode === 'persen' ? item.defaultVal + '%' : item.defaultVal + ' Porsi'} • ${esc(item.kategori || 'Bahan Utama')}
+              </div>
             </div>
             <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${item.mode === 'persen' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">
               ${item.mode === 'persen' ? 'Persen' : 'Porsi'}
@@ -2789,6 +2791,20 @@
           status: 'Aktif',
           updatedAt: getWaktuLokal()
         });
+
+        // TAMBAHAN: Otomatis masukkan ke Master TMP jika belum ada
+        const existingTmp = state.masterTMP.find(t => t.nama.toLowerCase() === nama.toLowerCase());
+        if (!existingTmp) {
+          state.masterTMP.push({ 
+            id: 'TMP-' + Date.now(), 
+            nama: nama, 
+            kemasan: kemasan || '', 
+            mode: mode || 'porsi', 
+            kategori: kategori || 'Bahan Baku Utama', 
+            defaultVal: jumlah || 1, 
+            updatedAt: getWaktuLokal() 
+          });
+        }
 
         simpanState();
         renderRencanaBelanja();
@@ -6438,8 +6454,8 @@
 
         const matchIntent = t.match(/\b(beli|belanja|jual|jualan|basi|makan|pakai|buat menu|bikin menu|rencana|wishlist)\b/i);
         if (matchIntent) {
-          t = t.substring(matchIntent.index); 
-          t = t.replace(matchIntent[0], '').trim(); 
+          // Hapus kata perintahnya saja, jangan buang angka/harga di depannya
+          t = t.replace(matchIntent[0], ' ').trim(); 
         }
 
         let trashWords = ["tolong", "bantuin", "bantu", "coba", "mohon", "plis", "ya", "dong", "nih", "sih", "kan", "deh", "kok", "tadi", "pagi", "siang", "sore", "malam", "kemarin", "besok", "lusa", "minggu", "bulan", "hari ini", "sekarang", "nanti", "depan", "aku", "saya", "gue", "gua", "kita", "kami", "kamu", "lu", "lo", "anda", "dia", "mereka", "habis", "lumayan", "sisa", "dibuang", "karena", "buat", "bikin", "baru", "masukin", "tambahin", "jualan", "udah", "sudah", "lagi", "sama", "terus", "dan", "dengan", "untuk", "sedang", "akan", "mau", "pengen", "ingin", "bisa", "boleh", "harus", "rupiah", "perak", "uang", "modal", "harga", "total", "semua", "banyak", "sedikit", "kurang", "lebih", "pas", "cuma", "hanya", "aja", "saja", "gitu", "begitu"];
@@ -6568,6 +6584,7 @@
               <div class="text-[10px] text-amber-700 font-bold mt-1 mb-1">⚠️ ${item.candidates.length} pilihan untuk "${esc(item.nama)}". Klik:</div>
               <div class="flex flex-wrap gap-1">
                 ${item.candidates.map((c, ci) => `<button type="button" onclick="pilihKandidatVoice(${idx}, ${ci})" class="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold">${esc(c.nama)}${c.kemasan ? ' (' + esc(c.kemasan) + ')' : ''}</button>`).join('')}
+                <button type="button" onclick="buatItemBaruVoice(${idx})" class="px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-[10px] font-bold">➕ Buat Baru</button>
               </div>`;
           } else {
             let btnBuat = '';
@@ -6731,6 +6748,19 @@
 
         // 5. STATE AMBIGU (User memilih via suara/teks)
         if (voiceWizard.step === 'AMBIGU') {
+            // TANGKAP PERINTAH BUAT BARU
+            if (t.startsWith('buat baru:') || /^(buat baru|baru|terserah|bukan keduanya)/i.test(t)) {
+                let namaBaru = voiceWizard.data.nama; // Default dari input awal
+                if (t.startsWith('buat baru:')) {
+                    namaBaru = t.replace('buat baru:', '').trim();
+                }
+                voiceWizard.data.nama = namaBaru;
+                voiceWizard.data.selected = null; // Set null agar dianggap barang baru
+                voiceWizard.data.kategori = 'Bahan Baku Utama';
+                cekDanKonfirmasi();
+                return;
+            }
+
             let matchedName = t;
             let found = null;
             if (voiceWizard.data.candidates) {
@@ -6818,7 +6848,7 @@
                // KEMBALIKAN FITUR AMBIGUITAS UNTUK SINGLE ITEM
                if (tipe !== 'buat-menu') {
                    let listSource = tipe === 'jual' ? state.menuList : (tipe === 'belanja' || tipe === 'rencana' ? state.masterTMP : state.bahanStok);
-                   if (cekAmbiguitas(voiceWizard.data.nama, listSource, (tipe === 'jual' ? 'menu' : 'bahan'))) { isVoiceProcessing = false; return; }
+                   if (cekAmbiguitas(voiceWizard.data.nama, listSource, (tipe === 'jual' ? 'menu' : 'bahan'), tipe)) { isVoiceProcessing = false; return; }
                }
 
                if (tipe === 'buat-menu' && voiceWizard.data.nama && voiceWizard.data.hargaVoice) {
@@ -6938,11 +6968,11 @@
           voiceWizard.data = { ...voiceWizard.data, ...parsed };
           
           if (['belanja', 'rencana'].includes(voiceWizard.intent)) {
-              if (cekAmbiguitas(voiceWizard.data.nama, state.masterTMP, 'bahan')) return;
+              if (cekAmbiguitas(voiceWizard.data.nama, state.masterTMP, 'bahan', voiceWizard.intent)) return;
           } else if (voiceWizard.intent === 'jual') {
-              if (cekAmbiguitas(voiceWizard.data.nama, state.menuList, 'menu')) return;
+              if (cekAmbiguitas(voiceWizard.data.nama, state.menuList, 'menu', voiceWizard.intent)) return;
           } else if (['keluar-basi', 'keluar-sendiri'].includes(voiceWizard.intent)) {
-              if (cekAmbiguitas(voiceWizard.data.nama, state.bahanStok, 'bahan')) return;
+              if (cekAmbiguitas(voiceWizard.data.nama, state.bahanStok, 'bahan', voiceWizard.intent)) return;
           }
 
           let missing = [];
@@ -6961,26 +6991,34 @@
           }
       }
 
-      function cekAmbiguitas(namaBarang, listSource, konteks) {
+      function cekAmbiguitas(namaBarang, listSource, konteks, intent = '') {
           if (!namaBarang) return false;
           let kandidat = listSource.filter(x => x.nama.toLowerCase().includes(namaBarang.toLowerCase())).sort((a, b) => b.nama.length - a.nama.length);
           
           if (kandidat.length > 1) {
               voiceWizard.step = 'AMBIGU';
               voiceWizard.data.ambiguContext = konteks; 
-              voiceWizard.data.candidates = kandidat; // <--- TAMBAHKAN BARIS INI
+              voiceWizard.data.candidates = kandidat; 
               tambahChat('system', `Bentar, ada beberapa ${konteks} yang mirip nih. Maksud kamu yang mana?`);
-              let tombol = kandidat.slice(0, 4).map(k => ({ label: k.nama, value: k.nama }));
-              balasSistem('Pilih salah satu:', false, tombol);
+              let tombol = kandidat.slice(0, 3).map(k => ({ label: k.nama, value: k.nama }));
+              tombol.push({ label: `➕ Buat Baru: ${namaBarang}`, value: `Buat Baru: ${namaBarang}` });
+              balasSistem('Pilih salah satu, atau buat baru:', false, tombol);
               return true; 
           } else if (kandidat.length === 1) {
               voiceWizard.data.nama = kandidat[0].nama; 
+              voiceWizard.data.selected = kandidat[0];
           } else {
+              // PERBAIKAN: Jika user mau beli/rencana tapi barang belum ada di TMP, JANGAN DIBLOKIR
+              if (intent === 'belanja' || intent === 'rencana') {
+                  voiceWizard.data.selected = null;
+                  return false;
+              }
+              
               if (konteks === 'menu') {
                   balasSistem(`Menu "${namaBarang}" tidak ditemukan. Silakan buat menu dulu.`, true, [{label: 'Batal', value: 'Batal'}]);
                   voiceWizard.step = 'INTENT'; return true;
               } else if (konteks === 'bahan') {
-                  balasSistem(`Bahan "${namaBarang}" tidak ditemukan. Silakan belanja dulu.`, true, [{label: 'Batal', value: 'Batal'}]);
+                  balasSistem(`Bahan "${namaBarang}" tidak ditemukan di stok. Silakan belanja dulu.`, true, [{label: 'Batal', value: 'Batal'}]);
                   voiceWizard.step = 'INTENT'; return true;
               }
           }
@@ -7706,6 +7744,19 @@
         }
     }
 
+        function cekMenuDobel(nama) {
+      const menuAda = state.menuList.find(m => m.nama.toLowerCase() === nama.toLowerCase());
+      if (menuAda && editMenuId !== menuAda.id) {
+        bukaModalKonfirmasi(
+          'Menu Sudah Ada',
+          `Menu "${menuAda.nama}" sudah terdaftar. Apakah Anda ingin mengedit menu tersebut?`,
+          function() {
+            editMenu(menuAda.id);
+          }
+        );
+      }
+    }
+
     // =========================================================
     // INIT
     // =========================================================
@@ -8016,6 +8067,13 @@
       await prosesVoiceInput("ya");
       cek("Masuk ke HUD Summary", voiceWizard.data.list.length === 1);
 
+      // TES FITUR BUAT BARU DI AMBIGUITAS
+      voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+      await prosesVoiceInput("beli ayam 1kg 50rb");
+      cek("Ambiguitas muncul lagi", voiceWizard.step === 'AMBIGU');
+      await prosesVoiceInput("buat baru: ayam kampung");
+      cek("Berhasil buat baru via ambiguitas", voiceWizard.data.nama === 'ayam kampung' && voiceWizard.data.selected === null);
+
       console.log("\n📌 FASE 3: Jarvis Multi-Intent & Modals");
       voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: voiceWizard.data.list || [] } };
       
@@ -8060,8 +8118,15 @@
 
       // Verifikasi Data Tersimpan di Tempat yang Benar
       cek("Data Belanja masuk ke Stok", state.bahanStok.some(b => b.nama === 'Ayam Potong'));
-      cek("Data Menu masuk ke Daftar Menu", state.menuList.some(m => m.nama === 'Es Teh'));
+      cek("Data Menu masuk ke Daftar Menu", state.menuList.some(m => m.nama.toLowerCase() === 'es teh'));
       cek("Data Jual masuk ke Penjualan", state.penjualanList.some(j => j.namaMenu === 'Ayam Geprek'));
+
+      // TES AUTO-TMP DI RENCANA BELANJA
+      document.getElementById('rencanaNama').value = "Daging Sapi";
+      document.getElementById('rencanaHarga').value = "120.000";
+      document.getElementById('rencanaTanggal').value = getTodayYMD();
+      simpanRencanaBelanja({ preventDefault: () => {} });
+      cek("Rencana Belanja otomatis masuk ke TMP", state.masterTMP.some(t => t.nama.toLowerCase() === 'daging sapi'));
 
       await prosesVoiceInput("simpan");
       await delay(300);
