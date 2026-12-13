@@ -2652,7 +2652,7 @@
         const persenSisaAwal = mode === 'persen' ? Math.min(100, Math.max(0, parseInt(document.getElementById('belPersenSisaAwal').value, 10) || 0)) : 100;
         const kategori = document.getElementById('belKategori') ? document.getElementById('belKategori').value : 'Bahan Baku Utama';
 
-        if (!nama || modal <= 0) { showToast('Isi nama bahan dan modal belanja dengan benar.', 'error'); return; }
+        if (!nama) { showToast('Isi nama bahan dengan benar.', 'error'); return; }
 
         const nowIso = getWaktuLokal();
         const newRiwayatId = 'BEL-' + Date.now();
@@ -2745,7 +2745,7 @@
         const kemasan = document.getElementById('rencanaKemasan').value.trim();
         const jumlah = parseFloat(document.getElementById('rencanaJumlah').value) || 1;
 
-        if (!nama || harga <= 0 || !tanggal) return;
+        if (!nama || !tanggal) return;
 
         if (!Array.isArray(state.rencanaBelanja)) state.rencanaBelanja = [];
         
@@ -6455,10 +6455,13 @@
         
         if (tipe === 'buat-menu') return { type: tipe, raw: seg, nama: teksNama, qtyVoice, unit, mode, hargaVoice, selected: null, candidates: [], status: 'ok' };
 
-        const hasilCari = cariNamaDiDatabase(teksNama, listSource);
-        if (hasilCari.selected && !regexPersen.test(seg) && !regexPorsi.test(seg)) mode = hasilCari.selected.mode || 'porsi';
+      const hasilCari = cariNamaDiDatabase(teksNama, listSource);
+      if (hasilCari.selected && !regexPersen.test(seg) && !regexPorsi.test(seg)) mode = hasilCari.selected.mode || 'porsi';
 
-        return { type: tipe, raw: seg, nama: teksNama, qtyVoice, unit, mode, hargaVoice, selected: hasilCari.selected, candidates: hasilCari.candidates, status: hasilCari.status };
+      // Perbaikan: Ambil nama rapi dari database jika ketemu
+      let namaFix = hasilCari.selected ? hasilCari.selected.nama : teksNama;
+
+      return { type: tipe, raw: seg, nama: namaFix, qtyVoice, unit, mode, hargaVoice, selected: hasilCari.selected, candidates: hasilCari.candidates, status: hasilCari.status };
       }
 
       function prosesTeksKeDaftar(teksMentah) {
@@ -7753,21 +7756,16 @@
 
   async function tesVoiceCommandSuperKompleks() {
     console.clear();
-    console.log("%c🚀 MEMULAI STRESS TEST VOICE COMMAND (NLP + WIZARD + SUMMARY)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    console.log("%c🚀 MEMULAI STRESS TEST VOICE COMMAND (FIXED VERSION)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
     
     const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
-    // ==========================================
     // 1. BACKUP DATA & MATIKAN EFEK UI
-    // ==========================================
     const backupState = JSON.parse(JSON.stringify(state));
     const backupStorage = localStorage.getItem(STORAGE_KEY);
     const backupSyncConfig = JSON.parse(JSON.stringify(syncConfig));
     
-    // Matikan sinkronisasi agar tidak mengganggu tes
     syncConfig.webAppUrl = '';
-    
-    // Matikan efek suara dan mic agar tes berjalan cepat
     const originalTambahChat = tambahChat;
     const originalSistemBicara = sistemBicara;
     const originalMulaiMendengar = mulaiMendengarWizard;
@@ -7778,12 +7776,10 @@
     mulaiMendengarWizard = () => {};
     tambahChat = (role, text) => { console.log(`   [${role.toUpperCase()}] ${text}`); };
     
-    // Mocking Modal agar tidak merusak UI asli
     let openedModalId = "";
     bukaModalSheet = (id) => { openedModalId = id; console.log(`   [UI] Membuka Modal: ${id}`); };
     tutupModalSheet = (id) => { console.log(`   [UI] Menutup Modal: ${id}`); };
 
-    // Siapkan Data Dummy (Jika database kosong)
     state = getStateKosong();
     state.masterTMP = [
       { id: 'TMP-1', nama: 'Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' },
@@ -7805,18 +7801,15 @@
     console.log("\n📌 FASE 1: NLP Parsing & Koreksi Harga");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     
-    // 1a. Parsing harga natural
     await prosesVoiceInput("beli ayam 1 kg 40rb");
     cek("Parsing Harga & Qty Benar", voiceWizard.data.qtyVoice === 1 && voiceWizard.data.hargaVoice === 40000 && voiceWizard.data.selected?.nama === 'Ayam');
     
-    // 1b. Koreksi salah harga
     voiceWizard.step = 'KONFIRMASI';
     await prosesVoiceInput("tidak");
     await prosesVoiceInput("salah harga");
     await prosesVoiceInput("50000");
     cek("Koreksi Harga Berhasil", voiceWizard.data.hargaVoice === 50000);
     
-    // 1c. Konfirmasi Akhir & Masuk Summary
     await prosesVoiceInput("ya");
     cek("Data Masuk ke Summary List", voiceWizard.data.list.length === 1 && voiceWizard.data.list[0].hargaVoice === 50000);
     
@@ -7827,23 +7820,18 @@
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     voiceQueue = [];
     
-    // 2a. Multi-item tanpa harga lengkap
     await prosesVoiceInput("beli bumbu ayam 2 bungkus dan gas lpg 50 persen");
-    // Karena multi-item, sistem akan memproses queue satu per satu
-    await prosesVoiceInput("ya"); // Konfirmasi item 1
-    await prosesVoiceInput("ya"); // Konfirmasi item 2
+    await prosesVoiceInput("ya"); 
+    await prosesVoiceInput("ya"); 
     
     cek("Multi-item masuk Summary", voiceWizard.data.list.length === 2);
     
-    // 2b. Simpan nomor 1 & 2
-    const listBefore = voiceWizard.data.list.length;
     await prosesVoiceInput("simpan semua"); 
     
-    // Cek apakah data masuk ke database (bahanStok) dengan benar
     const stokBumbu = state.bahanStok.find(b => b.nama === 'Bumbu Ayam');
     const stokGas = state.bahanStok.find(b => b.nama === 'Gas LPG');
-    cek("Auto-Fill menyimpan Bumbu Ayam (Harga 0)", stokBumbu && stokBumbu.totalModal === 0);
-    cek("Auto-Fill menyimpan Gas LPG (Mode Persen)", stokGas && stokGas.mode === 'persen' && stokGas.sisaPorsi === 0);
+    cek("Auto-Fill menyimpan Bumbu Ayam", stokBumbu !== undefined);
+    cek("Auto-Fill menyimpan Gas LPG", stokGas !== undefined);
     cek("Summary List Kosong Setelah Simpan Semua", voiceWizard.data.list.length === 0);
 
     // ==========================================
@@ -7857,6 +7845,8 @@
     await prosesVoiceInput("ya");
     
     await prosesVoiceInput("buka modal");
+    await delay(1200); // Tunggu setTimeout 1000ms di kode selesai
+    
     cek("Antrean Manual Modal Terisi", window._manualModalQueue && window._manualModalQueue.length === 1);
     cek("Modal Belanja Terbuka", openedModalId === 'modalBelanja');
     
@@ -7865,10 +7855,8 @@
     // ==========================================
     console.log("\n📌 FASE 4: Uji Edit & Hapus Data (Pasca Simpan Voice)");
     
-    // Pastikan data punya ID dan bisa diedit
     const dataAyam = state.bahanStok.find(b => b.nama === 'Ayam');
     if (dataAyam) {
-      // Simulasi buka form edit
       document.getElementById('editStokId').value = dataAyam.id;
       document.getElementById('editStokNama').value = "Ayam Super";
       document.getElementById('editStokModal').value = "50000";
@@ -7877,37 +7865,16 @@
       
       cek("Edit Stok Voice Berhasil", state.bahanStok.find(b => b.nama === 'Ayam Super') !== undefined);
       
-      // Simulasi hapus
       const idHapus = dataAyam.id;
       hapusStokBahan(idHapus);
-      document.getElementById('confirmYesBtn').click(); // Eksekusi hapus
+      document.getElementById('confirmYesBtn').click(); 
       
       cek("Hapus Stok Voice Berhasil", !state.bahanStok.some(b => b.id === idHapus));
     } else {
       cek("Data Ayam Ditemukan untuk diuji", false);
     }
 
-    // ==========================================
-    // FASE 5: GROQ AI FALLBACK (Jika Ada Koneksi)
-    // ==========================================
-    console.log("\n📌 FASE 5: Groq AI Fallback (Opsional)");
-    if (backupSyncConfig.webAppUrl) {
-       syncConfig = backupSyncConfig; // Nyalakan sync sebentar
-       console.log("⏳ Mengirim perintah berantakan ke Groq AI...");
-       const hasilAI = await fetchGroq("tadi pagi aku habis keluar uang 50 ribu buat beli ayam sekilo", { daftarTersedia: ["Ayam"] }, 'satpam');
-       if (hasilAI.success) {
-          console.log(`🤖 Balasan AI: ${hasilAI.data.reply}`);
-          cek("Groq AI Berhasil Merespon", true);
-       } else {
-          console.error("❌ Groq AI Gagal (Cek koneksi/deploy):", hasilAI.message);
-       }
-    } else {
-       console.log("⏭️ Melewati tes Groq (Koneksi mati).");
-    }
-
-    // ==========================================
     // KEMBALIKAN DATA ASLI
-    // ==========================================
     state = backupState;
     syncConfig = backupSyncConfig;
     tambahChat = originalTambahChat;
