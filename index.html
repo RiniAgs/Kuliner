@@ -7921,6 +7921,232 @@
     else console.warn(`⚠️ ${lolos} Lulus, ${gagal} Gagal.`);
   }
 
+    async function tesJarvisUltimate() {
+    console.clear();
+    console.log("%c🚀 MEMULAI JARVIS ULTIMATE TEST (UI + NLP + HYBRID)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    
+    const delay = (ms) => new Promise(res => setTimeout(res, ms));
+
+    // ==========================================
+    // 1. SETUP & MOCKING (Anti-Gangguan)
+    // ==========================================
+    const backupState = JSON.parse(JSON.stringify(state));
+    const backupStorage = localStorage.getItem(STORAGE_KEY);
+    const backupSyncConfig = JSON.parse(JSON.stringify(syncConfig));
+    
+    // Matikan sinkronisasi & efek suara
+    syncConfig.webAppUrl = '';
+    const origTambahChat = tambahChat, origSistemBicara = sistemBicara, origMulaiMendengar = mulaiMendengarWizard;
+    const origBukaModal = bukaModalSheet, origTutupModal = tutupModalSheet;
+
+    sistemBicara = (t, cb) => { if (cb) cb(); };
+    mulaiMendengarWizard = () => {};
+    tambahChat = (r, t) => { console.log(`   [${r.toUpperCase()}] ${t}`); };
+    
+    let openedModalId = "";
+    bukaModalSheet = (id) => { openedModalId = id; console.log(`   [UI] Modal: ${id}`); };
+    tutupModalSheet = (id) => { console.log(`   [UI] Tutup: ${id}`); };
+
+    // ==========================================
+    // 2. DATA DUMMY & VARIABEL PENGUJIAN
+    // ==========================================
+    state = getStateKosong();
+    trashBin = [];
+    state.masterTMP = [
+      { id: 'TMP-1', nama: 'Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' },
+      { id: 'TMP-2', nama: 'Bumbu Ayam', mode: 'porsi', defaultVal: 1, kategori: 'Bumbu & Pelengkap' },
+      { id: 'TMP-3', nama: 'Minyak', mode: 'persen', defaultVal: 100, kategori: 'Minyak, Gas & Energi' }
+    ];
+    state.menuList = [];
+    state.bahanStok = [];
+
+    let lolos = 0, gagal = 0;
+    const cek = (nama, kondisi) => {
+      if (kondisi) { console.log(`%c✅ [LULUS] ${nama}`, "color: #10b981"); lolos++; }
+      else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
+    };
+
+    try {
+      // ==========================================
+      // FASE 1: UI & MANUAL INPUT (Legacy)
+      // ==========================================
+      console.log("\n📌 FASE 1: UI Manual & CRUD Dasar");
+      
+      // Tambah TMP
+      document.getElementById('tmpNamaInput').value = "Ayam Potong";
+      document.getElementById('formMasterTMP').dispatchEvent(new Event('submit'));
+      await delay(50);
+      cek("Tambah TMP Manual", state.masterTMP.some(t => t.nama === "Ayam Potong"));
+
+      // Belanja Manual
+      document.getElementById('belNamaBahan').value = "Ayam Potong";
+      document.getElementById('belMode').value = "porsi";
+      onUbahModeBelanja();
+      document.getElementById('belJumlahPorsi').value = "10";
+      document.getElementById('belModal').value = "50.000";
+      document.getElementById('formBelanjaBahan').dispatchEvent(new Event('submit'));
+      await delay(50);
+      cek("Belanja Manual (Stok 10)", state.bahanStok.find(b => b.nama === "Ayam Potong")?.sisaPorsi === 10);
+
+      // Buat Menu Manual
+      bukaModalSheet('modalMenu');
+      document.getElementById('menuNamaInput').value = "Ayam Geprek";
+      document.getElementById('menuHargaInput').value = "20.000";
+      currentResepMenu = [{ bahanId: state.bahanStok.find(b=>b.nama==="Ayam Potong").id, bahanNama: "Ayam Potong", takaran: 1 }];
+      simpanMenuOtomatis({ preventDefault: () => {} });
+      await delay(50);
+      let menuGeprek = state.menuList.find(m => m.nama === "Ayam Geprek");
+      cek("Buat Menu Manual & Kapasitas (10)", !!menuGeprek && hitungKapasitasMenu(menuGeprek.resep) === 10);
+
+      // Jual Manual
+      bukaModalSheet('modalJual');
+      document.getElementById('jualMenuSelect').value = menuGeprek.id;
+      onPilihMenuTransaksi();
+      document.getElementById('jualQtyInput').value = "2";
+      tambahKeKeranjang();
+      simpanSemuaPenjualan();
+      await delay(50);
+      cek("Jual Manual (Stok sisa 8)", state.bahanStok.find(b => b.nama === "Ayam Potong")?.sisaPorsi === 8);
+
+      // ==========================================
+      // FASE 2: NLP DASAR & AMBIGUITAS (Voice)
+      // ==========================================
+      console.log("\n📌 FASE 2: NLP Parsing & Ambiguitas");
+      voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+      voiceQueue = [];
+
+      // Parsing Harga & Ambiguitas
+      await prosesVoiceInput("beli ayam 2kg 40rb");
+      cek("Ambiguitas tertangkap (Ayam vs Ayam Potong)", voiceWizard.step === 'AMBIGU');
+      
+      // Jawab Ambiguitas via Teks
+      await prosesVoiceInput("Ayam Potong");
+      cek("Pilihan Ambiguitas tersimpan", voiceWizard.data.selected?.nama === 'Ayam Potong');
+      
+      // Koreksi
+      await prosesVoiceInput("tidak");
+      await prosesVoiceInput("salah harga");
+      await prosesVoiceInput("45000");
+      cek("Koreksi Harga via Voice", voiceWizard.data.hargaVoice === 45000);
+      
+      await prosesVoiceInput("ya");
+      cek("Masuk ke HUD Summary", voiceWizard.data.list.length === 1);
+
+      // ==========================================
+      // FASE 3: MULTI-INTENT & BUAT MENU (Jarvis)
+      // ==========================================
+      console.log("\n📌 FASE 3: Jarvis Multi-Intent & Buat Menu");
+      voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: voiceWizard.data.list || [] } };
+      
+      // Buat Menu via Voice (dengan bahan)
+      await prosesVoiceInput("buat menu es teh 5000");
+      await prosesVoiceInput("minyak 5 persen");
+      await prosesVoiceInput("selesai");
+      cek("Buat Menu Voice masuk HUD", voiceWizard.data.list.length === 2);
+
+      // Multi-Intent (Jual & Basi)
+      await prosesVoiceInput("jual ayam geprek 1 porsi");
+      await prosesVoiceInput("ya");
+      await prosesVoiceInput("tambah");
+      await prosesVoiceInput("basi ayam potong 1 porsi");
+      await prosesVoiceInput("ya");
+      await prosesVoiceInput("selesai");
+      
+      cek("Multi-Intent masuk HUD (4 Item)", voiceWizard.data.list.length === 4);
+
+      // ==========================================
+      // FASE 4: HUD ACTIONS (Simpan Nomor & Buka Modal)
+      // ==========================================
+      console.log("\n📌 FASE 4: HUD Actions (Simpan & Buka Modal)");
+      
+      // Simpan Nomor 1 & 2
+      const totalHUD = voiceWizard.data.list.length;
+      await prosesVoiceInput("simpan nomor 1 dan 2");
+      await delay(300);
+      cek("Simpan Nomor (Sisa HUD)", voiceWizard.data.list.length === totalHUD - 2);
+
+      // Buka Modal (Rencana Beli)
+      window._manualModalQueue = [{ intent: 'rencana', nama: 'Bawang', hargaVoice: 10000, qtyVoice: 1, mode: 'porsi' }];
+      openedModalId = "";
+      bukaFormManualBerikutnya();
+      cek("Buka Modal Rencana", openedModalId === 'modalRencanaBelanja');
+
+      // Simpan Semua Sisa HUD
+      await prosesVoiceInput("simpan");
+      await delay(300);
+      cek("Simpan Sisa HUD", voiceWizard.data.list.length === 0);
+
+      // ==========================================
+      // FASE 5: JUAL VIA VOICE (Auto-Save)
+      // ==========================================
+      console.log("\n📌 FASE 5: Jual via Voice (Auto-Save)");
+      state.bahanStok = [{ id: 'BHN-Ayam', nama: 'Ayam', mode: 'porsi', sisaPorsi: 10, totalModal: 50000, batches: [] }];
+      state.menuList = [{ id: 'MN-1', nama: 'Nasi Goreng', harga: 15000, resep: [{ bahanId: 'BHN-Ayam', bahanNama: 'Ayam', takaran: 1 }] }];
+      
+      voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+      voiceWizard.data.list = [{ intent: 'jual', nama: 'Nasi Goreng', qtyVoice: 2 }];
+      
+      await prosesVoiceInput("simpan");
+      await delay(300);
+      
+      cek("Jual Voice otomatis tersimpan", state.penjualanList.length > 0);
+      cek("Stok Ayam terpotong", state.bahanStok.find(b => b.nama === 'Ayam').sisaPorsi === 8);
+
+      // ==========================================
+      // FASE 6: EDIT & HAPUS DATA HASIL VOICE
+      // ==========================================
+      console.log("\n📌 FASE 6: Edit & Hapus Data Pasca Voice");
+      const dataAyam = state.bahanStok.find(b => b.nama === 'Ayam');
+      if (dataAyam) {
+        document.getElementById('editStokId').value = dataAyam.id;
+        document.getElementById('editStokNama').value = "Ayam Super";
+        document.getElementById('editStokModal').value = "50000";
+        document.getElementById('editStokPorsi').value = "10";
+        simpanEditStok({ preventDefault: () => {} });
+        cek("Edit Stok Hasil Voice", state.bahanStok.some(b => b.nama === 'Ayam Super'));
+
+        hapusStokBahan(dataAyam.id);
+        document.getElementById('confirmYesBtn').click();
+        cek("Hapus Stok Hasil Voice", !state.bahanStok.some(b => b.id === dataAyam.id));
+      }
+
+      // ==========================================
+      // FASE 7: FALLBACK (Groq/Bahasa Tidak Jelas)
+      // ==========================================
+      console.log("\n📌 FASE 7: Fallback Bahasa Tidak Jelas");
+      voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+      await prosesVoiceInput("xyz abc bla bla");
+      cek("Fallback bot response", voiceWizard.step === 'INTENT' || voiceWizard.step === 'EXTRACT');
+
+    } catch (err) {
+      console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
+      gagal++;
+    } finally {
+      // ==========================================
+      // RESTORE DATA ASLI
+      // ==========================================
+      console.log("\n🧹 Membersihkan data uji & mengembalikan data asli...");
+      state = backupState;
+      syncConfig = backupSyncConfig;
+      tambahChat = origTambahChat;
+      sistemBicara = origSistemBicara;
+      mulaiMendengarWizard = origMulaiMendengar;
+      bukaModalSheet = origBukaModal;
+      tutupModalSheet = origTutupModal;
+      if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage);
+      else localStorage.removeItem(STORAGE_KEY);
+      
+      renderSemua();
+      
+      console.log("\n========================================");
+      if (gagal === 0) {
+        console.log(`%c🎉 ULTIMATE TEST SELESAI: SEMUA ${lolos} PENGUJIAN LULUS! Sistem 100% Sempurna.`, "color: #10b981; font-weight: bold; font-size: 14px;");
+      } else {
+        console.warn(`⚠️ ULTIMATE TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada bug yang perlu diperbaiki.`);
+      }
+    }
+  }
+
     </script>
   </body>
   </html>
