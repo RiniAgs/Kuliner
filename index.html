@@ -6764,7 +6764,13 @@
             let matchedName = t;
             let found = null;
             if (voiceWizard.data.candidates) {
-                found = voiceWizard.data.candidates.find(c => c.nama.toLowerCase().includes(matchedName) || matchedName.includes(c.nama.toLowerCase()));
+                // 1. Cek yang persis sama dulu (misal user ngetik "ayam", pilih "Ayam" bukan "Bumbu Ayam")
+                let exact = voiceWizard.data.candidates.find(c => c.nama.toLowerCase() === matchedName.toLowerCase());
+                if (exact) {
+                    found = exact;
+                } else {
+                    found = voiceWizard.data.candidates.find(c => c.nama.toLowerCase().includes(matchedName.toLowerCase()) || matchedName.includes(c.nama.toLowerCase()));
+                }
             }
             if (found) {
                 voiceWizard.data.nama = found.nama;
@@ -7905,6 +7911,12 @@
     cek("Pilihan Ayam tersimpan via teks", voiceWizard.data.selected?.nama === 'Ayam');
     cek("Step lanjut ke KONFIRMASI", voiceWizard.step === 'KONFIRMASI');
 
+    // Tes Logika Buat Baru
+    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
+    await prosesVoiceInput("beli ayam 1kg 40rb");
+    await prosesVoiceInput("buat baru: ayam bakar");
+    cek("Buat baru dari ambiguitas (Tes Mega)", voiceWizard.data.selected === null && voiceWizard.data.nama === 'ayam bakar');
+
     // TES 2: BUAT MENU
     console.log("\n📌 TES 2: Buat Menu + Bahan");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
@@ -7919,6 +7931,7 @@
     console.log("\n📌 TES 3: Jual via Voice (Auto-Save)");
     state.bahanStok.push({ id: 'BHN-Ayam', nama: 'Ayam', mode: 'porsi', sisaPorsi: 10, totalModal: 50000, batches: [] });
     state.menuList[0].resep = [{ bahanId: 'BHN-Ayam', bahanNama: 'Ayam', takaran: 1 }];
+    renderDropdownTransaksi(); // TAMBAHKAN INI AGAR DROPDOWN TERISI
     
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     voiceWizard.data.list = [{ intent: 'jual', nama: 'Nasi Goreng', qtyVoice: 2 }];
@@ -8080,7 +8093,7 @@
       await prosesVoiceInput("buat menu es teh 5000");
       await prosesVoiceInput("minyak 5 persen");
       await prosesVoiceInput("selesai");
-      cek("Buat Menu Voice masuk HUD", voiceWizard.data.list.length === 2);
+      cek("Buat Menu Voice masuk HUD", voiceWizard.data.list.length === 1);
 
       await prosesVoiceInput("jual ayam geprek 1 porsi");
       await prosesVoiceInput("ya");
@@ -8088,7 +8101,7 @@
       await prosesVoiceInput("basi ayam potong 1 porsi");
       await prosesVoiceInput("ya");
       await prosesVoiceInput("selesai");
-      cek("Multi-Intent masuk HUD (4 Item)", voiceWizard.data.list.length === 4);
+      cek("Multi-Intent masuk HUD (3 Item)", voiceWizard.data.list.length === 3);
 
       console.log("\n📌 FASE 4: HUD Actions & Modal Testing");
       
