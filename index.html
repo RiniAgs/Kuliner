@@ -7554,6 +7554,19 @@
         }
       }
 
+    function mulaiAutoSyncBerkala() {
+      if (autoSyncTimer) clearInterval(autoSyncTimer);
+      autoSyncTimer = setInterval(function() {
+        // Jangan tarik data dalam 24 jam setelah reset lokal (cegah data lama balik sendiri)
+        if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
+
+        // Hanya tarik data jika: Online, sudah punya token, tidak sedang sync, DAN tidak ada antrean data lokal yang belum terkirim
+        if (navigator.onLine && syncConfig.webAppUrl && !isSyncRunning && syncQueue.length === 0) {
+          tarikDataDariSheet(true); // Tarik secara diam-diam (silent = true)
+        }
+      }, 60000); // 60000 ms = 1 Menit
+    }
+
     // =========================================================
     // INIT
     // =========================================================
