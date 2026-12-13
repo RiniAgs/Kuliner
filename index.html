@@ -6961,7 +6961,7 @@
 
       function cekAmbiguitas(namaBarang, listSource, konteks) {
           if (!namaBarang) return false;
-          let kandidat = listSource.filter(x => x.nama.toLowerCase().includes(namaBarang.toLowerCase()));
+          let kandidat = listSource.filter(x => x.nama.toLowerCase().includes(namaBarang.toLowerCase())).sort((a, b) => b.nama.length - a.nama.length);
           
           if (kandidat.length > 1) {
               voiceWizard.step = 'AMBIGU';
