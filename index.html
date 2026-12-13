@@ -6673,15 +6673,21 @@
                     if (hasil.data.reply) tambahChat('system', hasil.data.reply);
                     cekDanKonfirmasi();
                 }
-            } catch (e) {
-                console.warn("Groq gagal:", e);
-                // Fallback terakhir: Tetap konfirmasi jika data lokal lengkap
-                cekDanKonfirmasi(); 
-            }
-        } else {
-            // Jika offline & Groq mati, tapi data lokal lengkap, tetap lanjut konfirmasi
-            cekDanKonfirmasi();
-        }
+          } catch (e) {
+              console.warn("Groq gagal:", e);
+              cekDanKonfirmasi(); 
+          }
+      } else {
+          cekDanKonfirmasi();
+      }
+
+      } catch (err) {
+        console.error("Voice Error:", err);
+        showToast("Gagal memproses, coba lagi.", "error");
+      } finally {
+        isVoiceProcessing = false;
+      }
+    }
 
       function mergeVoiceData(newData) {
           // Hanya update nama jika memang ada nama baru yang valid
@@ -7314,6 +7320,17 @@
           console.log("✅ SUKSES: Alur koreksi harga berjalan natural.");
         } else { console.error("❌ GAGAL: Alur koreksi berantakan."); }
 
+        // KEMBALIKAN FUNGSI & DATA ASLI
+        tambahChat = originalTambahChat;
+        sistemBicara = originalSistemBicara;
+        mulaiMendengarWizard = originalMulaiMendengar;
+        state = backupState;
+        voiceWizard = backupVoiceWizard;
+        voiceQueue = backupVoiceQueue;
+        
+        console.log("\n%c✅ TES SELESAI. Data asli Anda aman.", "color: #10b981; font-weight: bold; font-size: 14px;");
+      }
+
       async function jalankanTesFrontend() {
         console.clear();
         console.log("🚀 MEMULAI MEGA-MEGA TEST");
@@ -7639,7 +7656,6 @@
         console.log('Service Worker: Aktif (Siap Offline)');
       }).catch(err => console.log('Service Worker gagal:', err));
     }
-  }
 
     async function tesAICommand() {
     console.clear();
