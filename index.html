@@ -2212,12 +2212,17 @@
           syncConfig = tempSyncConfig;
           try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
           
-          updateStatusSyncUI();
-          showToast('Koneksi berhasil! Mengunggah data lokal ke Spreadsheet...');
+          syncQueue = [];
+          try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
+          pendingDeletedIds = { bahanStok: [], riwayatBelanja: [], menuList: [], penjualanList: [], statusKeluarList: [], masterTMP: [], rencanaBelanja: [] };
+          try { localStorage.setItem(DELETED_IDS_KEY, '{}'); } catch (e) {}
           
-          // Langsung dorong data lokal ke server (bukan tarik data kosong)
+          updateStatusSyncUI();
+          showToast('Menarik data dari Spreadsheet...');
+          
+          // KUNCI UTAMA: Tarik data, JANGAN dorong data
           setTimeout(function() {
-            jalankanSyncOtomatis(false);
+            tarikDataDariSheet(false);
           }, 400);
         })
         .catch(err => {
@@ -2357,14 +2362,21 @@
           body: JSON.stringify({ token: syncConfig.apiToken, action: 'get' })
         });
         
-        const data = await resp.json().catch(() => ({}));
+        // Cek jika Google mengembalikan halaman login (bukan JSON) karena token expired/salah
+        const textResp = await resp.text();
+        let data;
+        try {
+            data = JSON.parse(textResp);
+        } catch (e) {
+            throw new Error('Respon server tidak valid (Koneksi terputus / Error Google).');
+        }
         
         if (!resp.ok || data.success === false) {
           throw new Error(data.message || 'Gagal terhubung ke Spreadsheet.');
         }
 
         if (data.state && typeof data.state === 'object') {
-          // 🛡️ SISTEM PENGAMAN: Cek apakah server kosong tapi di lokal ada data
+          // SISTEM PENGAMAN: Cek apakah server kosong
           const isServerEmpty = (!data.state.bahanStok || data.state.bahanStok.length === 0) &&
                                 (!data.state.riwayatBelanja || data.state.riwayatBelanja.length === 0) &&
                                 (!data.state.penjualanList || data.state.penjualanList.length === 0);
@@ -2373,12 +2385,12 @@
                                   (state.riwayatBelanja && state.riwayatBelanja.length > 0) ||
                                   (state.penjualanList && state.penjualanList.length > 0);
 
+          // JIKA server kosong, TAPI lokal ada data, JANGAN TIMPA. Malah dorong data lokal ke server.
           if (isServerEmpty && isLocalNotEmpty) {
-              // Jika server kosong tapi lokal ada data, JANGAN TIMPA. Malah kirim data lokal ke server.
               console.warn("Server kosong, mencegah penimpaan data lokal.");
-              if (!silent) showToast('Server kosong. Data lokal Anda aman dan siap diunggah.', 'success');
+              if (!silent) showToast('Server kosong. Data lokal Anda aman.', 'success');
               isSyncRunning = false;
-              jalankanSyncOtomatis(true); // Otomatis upload data lokal ke sheet
+              jalankanSyncOtomatis(true); 
               return;
           }
 
@@ -2398,11 +2410,12 @@
           if (!silent) showToast('Data terbaru berhasil ditarik!');
         }
       } catch (err) {
+        console.error("Tarik Data Error:", err);
         if (!silent) showToast('Gagal tarik data: ' + err.message, 'error');
         
-        // 🛡️ PERBAIKAN: Hanya hapus token jika error BENAR-BENAR "Token API tidak valid."
-        // Jangan hapus token jika error karena jaringan lambat atau LockService.
-        if (err.message === 'Token API tidak valid.' || err.message === 'Token API tidak valid') {
+        // PERBAIKAN: Hanya hapus token jika API BENAR-BENAR bilang token salah. 
+        // Jangan hapus token karena error jaringan/CORS.
+        if (err.message.includes('Token API tidak valid')) {
           syncConfig = { webAppUrl: '', apiToken: '' };
           try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
           updateStatusSyncUI();
