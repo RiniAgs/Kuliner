@@ -4404,26 +4404,26 @@
           else { elBoros.className = 'text-lg font-extrabold text-rose-800'; elBorosDesc.textContent = 'Tinggi (> 10%)'; }
         }
 
-        let totalInvestasiBesok = 0;
-        state.bahanStok.forEach(b => {
-          if (b.mode === 'porsi') {
-            let totalPorsiBeli = 0;
-            state.riwayatBelanja.forEach(r => {
-              if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
-                totalPorsiBeli += (Number(r.porsiAwal) || 0);
-              }
-            });
+      let totalInvestasiBesok = 0;
+      state.bahanStok.forEach(b => {
+        if (b.mode === 'porsi') {
+          let totalPorsiBeli = 0;
+          state.riwayatBelanja.forEach(r => {
+            if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
+              totalPorsiBeli += (Number(r.porsiAwal) || 0);
+            }
+          });
 
-              // Meniru rumus Sheets: Jika tidak ada riwayat, jangan dihitung (0)
-              if (totalPorsiBeli > 0) {
-                let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
-                totalInvestasiBesok += nilaiSisa;
-              }
-          } else if (b.mode === 'persen') {
-            totalInvestasiBesok += b.totalModal * ((Number(b.persenSisa) || 0) / 100); // <--- PERBAIKAN
+          // PERBAIKAN: Hanya hitung jika riwayat belanja ditemukan
+          if (totalPorsiBeli > 0) {
+            let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
+            totalInvestasiBesok += nilaiSisa;
           }
-        });
-        totalInvestasiBesok = Math.round(totalInvestasiBesok); // <--- PERBAIKAN
+        } else if (b.mode === 'persen') {
+          totalInvestasiBesok += b.totalModal * ((Number(b.persenSisa) || 0) / 100);
+        }
+      });
+      totalInvestasiBesok = Math.round(totalInvestasiBesok);
 
         document.getElementById('kpiOmzet').textContent = formatRupiah(omzet);
         document.getElementById('kpiTotalBelanja').textContent = formatRupiah(totalModalBelanja);
@@ -4586,25 +4586,26 @@
         const labaKotor = omzet - totalModalKeluar;
         const untungBersih = labaKotor - biayaOps;
 
-        let totalInvestasi = 0;
-        state.bahanStok.forEach(b => {
-          if (b.mode === 'porsi') {
-            let totalPorsiBeli = 0;
-            state.riwayatBelanja.forEach(r => {
-              if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
-                totalPorsiBeli += (Number(r.porsiAwal) || 0);
-              }
-            });
-
-            if (totalPorsiBeli > 0) {
-              let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
-              totalInvestasi += nilaiSisa;
+      let totalInvestasi = 0;
+      state.bahanStok.forEach(b => {
+        if (b.mode === 'porsi') {
+          let totalPorsiBeli = 0;
+          state.riwayatBelanja.forEach(r => {
+            if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
+              totalPorsiBeli += (Number(r.porsiAwal) || 0);
             }
-          } else if (b.mode === 'persen') {
-            totalInvestasi += b.totalModal * ((Number(b.persenSisa) || 0) / 100); // <--- PERBAIKAN
+          });
+
+          // PERBAIKAN: Hanya hitung jika riwayat belanja ditemukan
+          if (totalPorsiBeli > 0) {
+            let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
+            totalInvestasi += nilaiSisa;
           }
-        });
-        totalInvestasi = Math.round(totalInvestasi);
+        } else if (b.mode === 'persen') {
+          totalInvestasi += b.totalModal * ((Number(b.persenSisa) || 0) / 100);
+        }
+      });
+      totalInvestasi = Math.round(totalInvestasi);
 
         const margin = omzet > 0 ? (labaKotor / omzet) * 100 : 0;
         const foodCost = omzet > 0 ? (modalTerjual / omzet) * 100 : 0;
@@ -5579,25 +5580,26 @@
         }
         const rataHarian = omzet / totalHari;
 
-        let totalInvestasi = 0;
-        state.bahanStok.forEach(b => {
-          if (b.mode === 'porsi') {
-            let totalPorsiBeli = 0;
-            state.riwayatBelanja.forEach(r => {
-              if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
-                totalPorsiBeli += (Number(r.porsiAwal) || 0);
-              }
-            });
-
-            if (totalPorsiBeli > 0) {
-              let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
-              totalInvestasi += nilaiSisa;
+      let totalInvestasi = 0;
+      state.bahanStok.forEach(b => {
+        if (b.mode === 'porsi') {
+          let totalPorsiBeli = 0;
+          state.riwayatBelanja.forEach(r => {
+            if (String(r.nama).trim().toLowerCase() === String(b.nama).trim().toLowerCase()) {
+              totalPorsiBeli += (Number(r.porsiAwal) || 0);
             }
-          } else if (b.mode === 'persen') {
-            totalInvestasi += b.totalModal * ((Number(b.persenSisa) || 0) / 100); // <--- PERBAIKAN
+          });
+
+          // PERBAIKAN: Hanya hitung jika riwayat belanja ditemukan
+          if (totalPorsiBeli > 0) {
+            let nilaiSisa = (b.totalModal / totalPorsiBeli) * (parseFloat(b.sisaPorsi) || 0);
+            totalInvestasi += nilaiSisa;
           }
-        });
-        totalInvestasi = Math.round(totalInvestasi);
+        } else if (b.mode === 'persen') {
+          totalInvestasi += b.totalModal * ((Number(b.persenSisa) || 0) / 100);
+        }
+      });
+      totalInvestasi = Math.round(totalInvestasi);
 
         let totalPotensiOmzet = 0;
         if (filterPotensiAktif === 'estimasi') {
