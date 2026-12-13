@@ -6934,6 +6934,7 @@
           if (kandidat.length > 1) {
               voiceWizard.step = 'AMBIGU';
               voiceWizard.data.ambiguContext = konteks; 
+              voiceWizard.data.candidates = kandidat; // <--- TAMBAHKAN BARIS INI
               tambahChat('system', `Bentar, ada beberapa ${konteks} yang mirip nih. Maksud kamu yang mana?`);
               let tombol = kandidat.slice(0, 4).map(k => ({ label: k.nama, value: k.nama }));
               balasSistem('Pilih salah satu:', false, tombol);
