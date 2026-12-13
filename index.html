@@ -7756,7 +7756,7 @@
 
   async function tesVoiceCommandSuperKompleks() {
     console.clear();
-    console.log("%c🚀 MEMULAI STRESS TEST VOICE COMMAND (FIXED VERSION)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
+    console.log("%c🚀 MEMULAI STRESS TEST VOICE COMMAND (FINAL VERSION)", "color: #0ea5e9; font-weight: bold; font-size: 16px;");
     
     const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
@@ -7824,7 +7824,14 @@
     voiceQueue = [];
     
     await prosesVoiceInput("beli bumbu ayam 2 bungkus dan gas lpg 50 persen");
+    
+    // Bot akan merangkum Bumbu Ayam (lengkap) -> Konfirmasi
     await prosesVoiceInput("ya"); 
+    
+    // Bot akan merangkum Gas LPG (tanpa harga) -> Minta Harga
+    await prosesVoiceInput("20000"); 
+    
+    // Bot akan konfirmasi Gas LPG -> Konfirmasi
     await prosesVoiceInput("ya"); 
     
     cek("Multi-item masuk Summary", voiceWizard.data.list.length === 2);
@@ -7834,7 +7841,7 @@
     const stokBumbu = state.bahanStok.find(b => b.nama === 'Bumbu Ayam');
     const stokGas = state.bahanStok.find(b => b.nama === 'Gas LPG');
     cek("Auto-Fill menyimpan Bumbu Ayam", stokBumbu !== undefined);
-    cek("Auto-Fill menyimpan Gas LPG", stokGas !== undefined);
+    cek("Auto-Fill menyimpan Gas LPG", stokGas !== undefined && stokGas.totalModal === 20000);
     cek("Summary List Kosong Setelah Simpan Semua", voiceWizard.data.list.length === 0);
 
     // ==========================================
@@ -7848,7 +7855,7 @@
     await prosesVoiceInput("ya");
     
     await prosesVoiceInput("buka modal");
-    await delay(1200); // Tunggu setTimeout 1000ms di kode selesai
+    await delay(1200); 
     
     cek("Antrean Manual Modal Dibuat", window._manualModalQueue !== undefined);
     cek("Modal Belanja Terbuka", openedModalId === 'modalBelanja');
