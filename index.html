@@ -6353,16 +6353,24 @@
                 .replace(/\btujuh\b/g, '7').replace(/\bdelapan\b/g, '8').replace(/\bsembilan\b/g, '9').replace(/\bsepuluh\b/g, '10');
       }
 
-      function tentukanTipePerintah(text) {
-        const t = text.toLowerCase();
-        if (/buat menu|bikin menu|tambah menu|menu baru|tambahin menu/i.test(t)) return 'buat-menu';
-        if (/rencana|wishlist|beli nanti|buat besok/i.test(t)) return 'rencana';
-        if (/beli|belanja|tambah stok|stok|beliin|tambahin|catat beli/i.test(t)) return 'belanja';
-        if (/jual|jualan|jualin|laku|terjual|pesen|pesanan|ada yang beli/i.test(t)) return 'jual';
-        if (/basi|buang|buangin|rusak|rugi/i.test(t)) return 'keluar-basi';
-        if (/makan|pakai|pakaiin|sendiri|masak buat/i.test(t)) return 'keluar-sendiri';
-        return null;
-      }
+    function tentukanTipePerintah(text) {
+      const t = text.toLowerCase();
+      // Deteksi Buat Menu
+      if (/buat menu|bikin menu|tambah menu|menu baru|tambahin menu|resep baru/i.test(t)) return 'buat-menu';
+      // Deteksi Jual
+      if (/jual|jualan|jualin|laku|terjual|pesen|pesanan|ada yang beli/i.test(t)) return 'jual';
+      // Deteksi Rencana
+      if (/rencana|wishlist|beli nanti|buat besok/i.test(t)) return 'rencana';
+      // Deteksi Belanja
+      if (/beli|belanja|tambah stok|stok|beliin|tambahin|catat beli/i.test(t)) return 'belanja';
+      // Deteksi Basi
+      if (/basi|buang|buangin|rusak|rugi/i.test(t)) return 'keluar-basi';
+      // Deteksi Makan/Pakai Sendiri
+      if (/makan|pakai|pakaiin|sendiri|masak buat/i.test(t)) return 'keluar-sendiri';
+      
+      // Jika cuma menyebut nama menu tanpa kata kerja, kita biarkan kosong (akan ditanya manual)
+      return null;
+    }
 
       function cariNamaDiDatabase(teks, listSource) {
         if (!teks) return { status: 'not-found', candidates: [], selected: null };
@@ -6640,8 +6648,18 @@
 
         if (/^(buka modal|buka form)/i.test(t)) {
              let dataList = voiceWizard.data.list || [];
-             if (voiceWizard.data.nama && voiceWizard.data.nama !== '') {
-                 dataList.push({ ...voiceWizard.data });
+             
+             // Kumpulkan data yang sedang diinput (jika ada)
+             if (voiceWizard.data.nama || voiceWizard.data.selected) {
+                 dataList.push({ 
+                     nama: voiceWizard.data.selected ? voiceWizard.data.selected.nama : voiceWizard.data.nama,
+                     qtyVoice: voiceWizard.data.qtyVoice,
+                     hargaVoice: voiceWizard.data.hargaVoice,
+                     unit: voiceWizard.data.unit,
+                     mode: voiceWizard.data.mode || 'porsi',
+                     kategori: voiceWizard.data.kategori || 'Bahan Baku Utama',
+                     selected: voiceWizard.data.selected
+                 });
              }
              
              if (voiceQueue.length > 0) {
@@ -6650,15 +6668,25 @@
              }
              
              if (dataList.length === 0) {
-                 balasSistem('Tidak ada data untuk dibuka formnya.');
+                 balasSistem('Tidak ada data untuk dibuka formnya. Silakan sebutkan nama barang terlebih dahulu.');
                  isVoiceProcessing = false; return;
              }
 
+             // Bersihkan state
              window._manualModalQueue = dataList;
              voiceWizard.data = { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] };
              voiceWizard.step = 'INTENT';
+             
              balasSistem('Baik, membuka form manual. Silakan isi dan simpan satu per satu.');
-             setTimeout(() => { bukaFormManualBerikutnya(); }, 1000);
+             
+             // Sesuaikan modal yang dibuka berdasarkan intent
+             setTimeout(() => { 
+                 if (voiceWizard.intent === 'buat-menu' || (!voiceWizard.intent && dataList[0].intent === 'buat-menu')) {
+                     bukaModalSheet('modalMenu'); // Form buat menu
+                 } else {
+                     bukaFormManualBerikutnya(); // Form belanja / rencana
+                 }
+             }, 1000);
              isVoiceProcessing = false; return;
         }
 
@@ -6808,13 +6836,34 @@
 
     function cekDanKonfirmasi() {
        let missing = [];
-       // Perbaikan: Izinkan nama manual (jika tidak ada di DB) untuk lanjut
-       if (!voiceWizard.data.selected && !voiceWizard.data.nama && voiceWizard.intent !== 'buat-menu') missing.push("nama barang");
-       if (['belanja', 'rencana', 'jual', 'keluar-basi', 'keluar-sendiri'].includes(voiceWizard.intent) && voiceWizard.data.qtyVoice === null) missing.push("jumlah");
-       if (['belanja', 'rencana'].includes(voiceWizard.intent) && voiceWizard.data.hargaVoice === null) missing.push("harga");
+       
+       // Cek Nama
+       if (!voiceWizard.data.selected && !voiceWizard.data.nama && voiceWizard.intent !== 'buat-menu') {
+           if (voiceWizard.intent === 'jual') missing.push("nama menu");
+           else if (voiceWizard.intent === 'keluar-basi' || voiceWizard.intent === 'keluar-sendiri') missing.push("nama bahan");
+           else missing.push("nama barang");
+       }
+       
+       // Cek Jumlah (Qty)
+       if (['belanja', 'rencana', 'jual', 'keluar-basi', 'keluar-sendiri'].includes(voiceWizard.intent) && voiceWizard.data.qtyVoice === null) {
+           missing.push("jumlah");
+       }
+       
+       // Cek Harga (Hanya untuk Belanja, Rencana, dan Buat Menu)
+       if (['belanja', 'rencana', 'buat-menu'].includes(voiceWizard.intent) && voiceWizard.data.hargaVoice === null) {
+           missing.push("harga");
+       }
 
        if (missing.length > 0) {
-           balasSistem(`Data belum lengkap. Tolong sebutkan ${missing.join(' dan ')}.`);
+           // Susun kalimat pertanyaan yang natural
+           let tanya = `Data belum lengkap. Tolong sebutkan `;
+           if (missing.length === 1) {
+               tanya += `${missing[0]}.`;
+           } else {
+               tanya += `${missing.slice(0, -1).join(', ')} dan ${missing[missing.length - 1]}.`;
+           }
+           
+           balasSistem(tanya);
            voiceWizard.step = 'EXTRACT';
        } else {
            konfirmasiData();
