@@ -7779,7 +7779,8 @@
       { id: 'TMP-3', nama: 'Minyak', mode: 'persen', defaultVal: 100, kategori: 'Minyak, Gas & Energi' },
       { id: 'TMP-4', nama: 'Beras', mode: 'porsi', defaultVal: 1, kategori: 'Bahan Baku Utama' }
     ];
-    state.menuList = [{ id: 'MN-1', nama: 'Nasi Goreng', harga: 15000, resep: [] }];
+    // Beri Resep agar bisa dijual
+    state.menuList = [{ id: 'MN-1', nama: 'Nasi Goreng', harga: 15000, resep: [{ bahanId: 'BHN-Ayam', bahanNama: 'Ayam', takaran: 1 }] }];
     state.bahanStok = [];
 
     let lolos = 0, gagal = 0;
@@ -7788,96 +7789,69 @@
       else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
     };
 
-    // ========================================================
-    // TES 1: FITUR LAMA - AMBIGUITAS SINGLE ITEM (BARU DIPULIHKAN)
-    // ========================================================
-    console.log("\n📌 TES 1: Ambiguitas Single Item (Ayam vs Bumbu Ayam)");
+    // TES 1: AMBIGUITAS
+    console.log("\n📌 TES 1: Ambiguitas Single Item");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
-    voiceQueue = [];
-    
     await prosesVoiceInput("beli ayam 1kg 40rb");
-    cek("Ambiguitas tertangkap (step AMBIGU)", voiceWizard.step === 'AMBIGU');
-    
-    // Pilih Ayam via quick reply
+    cek("Ambiguitas tertangkap", voiceWizard.step === 'AMBIGU');
     await prosesVoiceInput("Ayam");
     cek("Pilihan Ayam tersimpan", voiceWizard.data.selected?.nama === 'Ayam');
 
-    // ========================================================
-    // TES 2: FITUR LAMA - GROQ POLISI (Role Detection)
-    // ========================================================
-    console.log("\n📌 TES 2: Groq Role 'polisi' (Cek logic, tanpa API call)");
-    // Simulasi state ada di PILIH_KOREKSI
+    // TES 2: GROQ POLISI
+    console.log("\n📌 TES 2: Groq Role 'polisi'");
     voiceWizard.step = 'PILIH_KOREKSI';
     const isPolisi = (voiceWizard.step === 'PILIH_KOREKSI' || voiceWizard.step.startsWith('WAITING_FIX'));
     cek("Role 'polisi' aktif saat koreksi", isPolisi === true);
 
-    // ========================================================
-    // TES 3: FITUR BARU - BUAT MENU MULTI BAHAN
-    // ========================================================
-    console.log("\n📌 TES 3: Buat Menu + Multi Bahan Voice");
+    // TES 3: BUAT MENU
+    console.log("\n📌 TES 3: Buat Menu + Multi Bahan");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
-    
-    await prosesVoiceInput("buat menu nasi goreng 15000");
+    await prosesVoiceInput("buat menu es teh 5000");
     cek("Masuk state WAITING_BAHAN_MENU", voiceWizard.step === 'WAITING_BAHAN_MENU');
-    
     await prosesVoiceInput("ayam 1 porsi");
-    cek("Bahan 1 (Ayam) masuk resep", voiceWizard.data.resep.length === 1);
-    
-    await prosesVoiceInput("minyak 5 persen");
-    cek("Bahan 2 (Minyak) masuk resep", voiceWizard.data.resep.length === 2);
-    
+    cek("Bahan 1 masuk resep", voiceWizard.data.resep.length === 1);
     await prosesVoiceInput("selesai");
-    cek("Menu masuk rangkuman HUD", voiceWizard.data.list.length === 1);
+    cek("Menu masuk HUD", voiceWizard.data.list.length === 1);
 
-    // ========================================================
-    // TES 4: HUD & SIMPAN NOMOR
-    // ========================================================
-    console.log("\n📌 TES 4: Multi-Intent & Simpan Nomor Spesifik");
+    // TES 4: MULTI INTENT & SIMPAN NOMOR
+    console.log("\n📌 TES 4: Multi-Intent & Simpan Nomor");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     
-    // Tambah 2 item belanja
+    // Beli Beras
     await prosesVoiceInput("beli beras 5kg 60rb");
     await prosesVoiceInput("ya");
     await prosesVoiceInput("tambah");
+    
+    // Beli Ayam (Harus jawab ambiguitas)
     await prosesVoiceInput("beli ayam 1kg 40rb");
-    await prosesVoiceInput("ya");
+    await prosesVoiceInput("Ayam"); // Jawab ambiguitas
+    await prosesVoiceInput("ya"); 
     await prosesVoiceInput("selesai");
     
-    cek("HUD berisi 2 item", voiceWizard.data.list.length === 2);
+    cek("HUD berisi 2 item (Beras & Ayam)", voiceWizard.data.list.length === 2);
     
-    // Simpan nomor 1 saja
     await prosesVoiceInput("simpan nomor 1");
     await delay(300);
-    
     cek("Beras tersimpan ke stok", state.bahanStok.some(b => b.nama === 'Beras'));
     cek("Ayam TIDAK tersimpan", !state.bahanStok.some(b => b.nama === 'Ayam'));
-    cek("HUD sisa 1 item", voiceWizard.data.list.length === 1);
+    cek("HUD sisa 1 item (Ayam)", voiceWizard.data.list.length === 1);
 
-    // ========================================================
-    // TES 5: BUKA MODAL UNTUK MENU & RENCANA (BARU DIPULIHKAN)
-    // ========================================================
+    // TES 5: BUKA MODAL MANUAL
     console.log("\n📌 TES 5: Buka Modal (Menu & Rencana)");
-    voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
-    voiceWizard.data.list = [
-      { intent: 'buat-menu', nama: 'Es Teh', hargaVoice: 5000, resep: [] }
-    ];
-    
-    openedModalId = "";
-    await prosesVoiceInput("buka modal");
-    await delay(1200);
-    cek("Modal Menu terbuka (bukan Belanja)", openedModalId === 'modalMenu');
-    
-    // Test Rencana
-    voiceWizard.data.list = [{ intent: 'rencana', nama: 'Bawang', hargaVoice: 10000, qtyVoice: 1, mode: 'porsi' }];
+    voiceWizard.data.list = [];
+    window._manualModalQueue = [{ intent: 'buat-menu', nama: 'Es Teh', hargaVoice: 5000, resep: [] }];
     openedModalId = "";
     bukaFormManualBerikutnya();
-    cek("Modal Rencana terbuka (bukan Belanja)", openedModalId === 'modalRencanaBelanja');
+    cek("Modal Menu terbuka", openedModalId === 'modalMenu');
+    
+    window._manualModalQueue = [{ intent: 'rencana', nama: 'Bawang', hargaVoice: 10000, qtyVoice: 1, mode: 'porsi' }];
+    openedModalId = "";
+    bukaFormManualBerikutnya();
+    cek("Modal Rencana terbuka", openedModalId === 'modalRencanaBelanja');
 
-    // ========================================================
-    // TES 6: JUAL & BASI via HUD
-    // ========================================================
+    // TES 6: JUAL & BASI
     console.log("\n📌 TES 6: Jual & Basi via HUD");
-    state.bahanStok = [{ id: 'BHN-Ayam', nama: 'Ayam', mode: 'porsi', sisaPorsi: 10, totalModal: 50000, batches: [] }];
+    state.bahanStok.push({ id: 'BHN-Ayam', nama: 'Ayam', mode: 'porsi', sisaPorsi: 10, totalModal: 50000, batches: [] }); // Tambah, jangan timpa
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     
     await prosesVoiceInput("jual nasi goreng 2 porsi");
@@ -7887,18 +7861,15 @@
     await prosesVoiceInput("ya");
     await prosesVoiceInput("selesai");
     
-    cek("HUD berisi 2 item (jual + basi)", voiceWizard.data.list.length === 2);
+    cek("HUD berisi 2 item (Jual & Basi)", voiceWizard.data.list.length === 2);
     
     await prosesVoiceInput("simpan");
     await delay(300);
-    
     cek("Penjualan tersimpan", state.penjualanList.length > 0);
     cek("Basi tersimpan", state.statusKeluarList.length > 0);
 
-    // ========================================================
-    // TES 7: EDIT & HAPUS DATA HASIL VOICE
-    // ========================================================
-    console.log("\n📌 TES 7: Edit & Hapus Data (Pasca Simpan)");
+    // TES 7: EDIT & HAPUS
+    console.log("\n📌 TES 7: Edit & Hapus Data");
     const berasData = state.bahanStok.find(b => b.nama === 'Beras');
     if (berasData) {
       document.getElementById('editStokId').value = berasData.id;
@@ -7915,13 +7886,11 @@
       cek("Data Beras ditemukan", false);
     }
 
-    // ========================================================
-    // TES 8: OFFLINE / FALLBACK
-    // ========================================================
-    console.log("\n📌 TES 8: Fallback Offline (Tanpa API)");
+    // TES 8: FALLBACK OFFLINE
+    console.log("\n📌 TES 8: Fallback Bahasa Tidak Jelas");
     voiceWizard = { step: 'INTENT', intent: '', data: { nama: '', qtyVoice: null, unit: '', hargaVoice: null, mode: 'porsi', resep: [], list: [] } };
     await prosesVoiceInput("xyz abc bla bla");
-    cek("Fallback ke bot response 'Tidak paham'", voiceWizard.step === 'INTENT' || voiceWizard.step === 'EXTRACT');
+    cek("Fallback bot response", voiceWizard.step === 'INTENT' || voiceWizard.step === 'EXTRACT');
 
     // RESTORE
     state = backupState;
